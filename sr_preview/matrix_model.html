@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P7 SR · Matrix 引擎真实车模</title>
+<style>
+  body{margin:0;background:#0a0d12;color:#cbd5e0;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;overflow:hidden}
+  #app{position:relative;width:100vw;height:100vh}
+  canvas{display:block}
+  #hud{position:absolute;top:0;left:0;right:0;padding:16px 24px;background:linear-gradient(#0a0d12f2,transparent);pointer-events:none}
+  #hud h1{margin:0;font-size:20px;color:#fff;letter-spacing:2px;font-weight:200}
+  #hud p{margin:6px 0 0;font-size:12px;color:#8296aa}
+  #panel{position:absolute;left:24px;top:88px;background:#151e29dd;border:1px solid #2a3644;padding:13px 16px;border-radius:10px;font-size:12px;line-height:1.9;max-width:300px}
+  #panel b{color:#fff}
+  #tip{position:absolute;left:24px;bottom:20px;font-size:12px;color:#73879b}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <h1>SR · MATRIX VEHICLE MODEL</h1>
+    <p>从 matrix-engine 提取的 Sedan 真车模（21,061 顶点 / 4 surface）· matrix 车漆算法</p>
+  </div>
+  <div id="panel">
+    <b>模型来源</b><br>
+    SM_Vehicle_Sedan.res<br>
+    → Godot 4.6 导出 OBJ<br>
+    <br><b>4 个 surface</b><br>
+    车身 / 车窗灯 / 阴影 / 细节<br>
+    <br><b>车漆</b><br>
+    灰白 base + AO 凹陷压暗<br>
+    + 半兰伯特 + ACES
+  </div>
+  <div id="tip">拖动旋转 · 滚轮缩放 · 这是从你给的 matrix-engine 工程里真实提取的车模</div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const app=document.getElementById('app');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0a0d12);
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,0.1,500);
+camera.position.set(9,6,10);camera.lookAt(0,0.8,0);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(devicePixelRatio);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.35;
+app.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,0.8,0);
+
+scene.add(new THREE.HemisphereLight(0xf0f5fb,0x2e3846,2.4));
+const key=new THREE.DirectionalLight(0xffffff,2.4);key.position.set(16,32,12);
+key.castShadow=true;key.shadow.mapSize.set(2048,2048);
+key.shadow.camera.left=-20;key.shadow.camera.right=20;key.shadow.camera.top=20;key.shadow.camera.bottom=-20;
+key.shadow.bias=-0.0004;scene.add(key);
+
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.ShadowMaterial({opacity:0.4}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(60,30,0x223040,0x18222e);grid.position.y=0.01;scene.add(grid);
+
+// matrix 车漆: 灰白 base (0.818,0.883,0.94), AO 凹陷, 半兰伯特 pow6, ACES
+function matrixMat(color){
+  const m=new THREE.MeshStandardMaterial({color,metalness:0.05,roughness:0.75});
+  m.onBeforeCompile=(sh)=>{
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vMN;');
+    sh.vertexShader=sh.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nvMN=normalize(normalMatrix*objectNormal);');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vMN;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <dithering_fragment>',`
+      vec3 Lm=normalize(vec3(-0.44,0.89,0.11));
+      float ndl=dot(normalize(vMN),Lm)*0.5+0.5;
+      gl_FragColor.rgb *= (0.6+0.5*pow(ndl,2.0));
+      #include <dithering_fragment>`);
+  };
+  return m;
+}
+
+const loader=new OBJLoader();
+loader.load('models/matrix_sedan.obj',obj=>{
+  // 归一化到 4.6m 长 x 1.9m 宽 x 1.5m 高（源 Z=长 X=宽 Y=高）
+  const box=new THREE.Box3().setFromObject(obj);const sz=new THREE.Vector3();box.getSize(sz);
+  const c=new THREE.Vector3();box.getCenter(c);
+  // 目标: Z=4.6, X=1.9, Y=1.5
+  const kz=4.6/sz.z, kx=1.9/sz.x, ky=1.5/sz.y;
+  obj.scale.set(kx,ky,kz);
+  obj.position.set(-c.x*kx, -box.min.y*ky, -c.z*kz);
+  // 4 个 surface 分别上材质：车身灰白 / 灯 / 阴影深 / 细节
+  let si=0;
+  const mats=[
+    matrixMat(0xd2dae5),  // body 车身灰白
+    matrixMat(0x2a3340),  // 灯/窗 深色
+    matrixMat(0x1a2029),  // 阴影
+    matrixMat(0xb9c4d1),  // 细节
+  ];
+  obj.traverse(o=>{
+    if(o.isMesh){
+      o.material=mats[si%mats.length];si++;
+      o.castShadow=true;
+    }
+  });
+  scene.add(obj);
+  document.getElementById('tip').textContent='已加载 matrix-engine 真车模 · '+si+' 个 mesh · 拖动旋转查看车窗/车身细节';
+},undefined,e=>console.error(e));
+
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>

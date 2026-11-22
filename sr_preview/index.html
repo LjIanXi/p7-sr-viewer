@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P7 SR 白模效果预览</title>
+<style>
+  body{margin:0;background:#080b10;color:#cbd5e0;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;overflow:hidden}
+  #app{position:relative;width:100vw;height:100vh}
+  canvas{display:block}
+  #hud{position:absolute;top:0;left:0;right:0;padding:14px 22px;background:linear-gradient(#080b10ee,transparent);pointer-events:none}
+  #hud h1{margin:0;font-size:19px;color:#33d9a0;letter-spacing:1px}
+  #hud p{margin:6px 0 0;font-size:13px;color:#8fa3b5}
+  #legend{position:absolute;right:18px;top:74px;background:#121a24cc;border:1px solid #233;padding:12px 15px;border-radius:8px;font-size:12px;line-height:1.9}
+  #legend b{color:#33d9a0}
+  #tip{position:absolute;left:22px;bottom:18px;font-size:12px;color:#6b7f92}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <h1>P7 SR · 白模效果预览</h1>
+    <p>7 种 CC0 低模按 type 枚举摆放 · 视角与车机端 GLES 场景一致（自车后上方俯视前方）</p>
+  </div>
+  <div id="legend">
+    <b>type 枚举 → 白模</b><br>
+    <span class="dot" style="background:#8899aa"></span>1 行人<br>
+    <span class="dot" style="background:#d9d9d9"></span>2 轿车<br>
+    <span class="dot" style="background:#c8ccd2"></span>3 大巴<br>
+    <span class="dot" style="background:#b8bcc4"></span>4 货车<br>
+    <span class="dot" style="background:#aab2bd"></span>5 自行车/摩托<br>
+    <span class="dot" style="background:#33d9f2"></span>自车
+  </div>
+  <div id="tip">鼠标拖动旋转 · 滚轮缩放 · 这是 PC 预览，实际车机端将把白模转成 GLES 顶点数组渲染</div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const app = document.getElementById('app');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x080b10);
+scene.fog = new THREE.Fog(0x080b10, 60, 160);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 500);
+camera.position.set(0, 12, 18);
+camera.lookAt(0, 0, -28);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(devicePixelRatio);
+app.appendChild(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0,0,-28);
+
+scene.add(new THREE.HemisphereLight(0xbcd4ef, 0x1a2030, 1.5));
+const dir = new THREE.DirectionalLight(0xffffff, 1.6);
+dir.position.set(20,40,10); scene.add(dir);
+
+// 地面网格
+const grid = new THREE.GridHelper(160, 40, 0x2a3646, 0x1b2430);
+grid.position.set(0,0,-60); scene.add(grid);
+
+// 车道线（4 条：ll,l,r,rr 的 c0 偏移，米）
+function laneLine(offset, dashed){
+  const pts=[];
+  for(let z=8; z>=-100; z-=2){
+    if(dashed && (Math.floor((-z)/4)%2===0)) continue;
+    pts.push(new THREE.Vector3(offset,0.03,z));
+  }
+  const g=new THREE.BufferGeometry().setFromPoints(pts);
+  return new THREE.Line(g, new THREE.LineBasicMaterial({color:0xe8f0ff,transparent:true,opacity:0.8}));
+}
+scene.add(laneLine(-3.6,false), laneLine(-1.8,true), laneLine(1.8,true), laneLine(3.6,false));
+
+// 雷达扇区
+for(let i=0;i<8;i++){
+  const dist=30, ang=(-60+i*17)*Math.PI/180, half=8*Math.PI/180;
+  const shape=new THREE.Shape(); shape.moveTo(0,0);
+  for(let k=0;k<=8;k++){const a=ang-half+(2*half)*k/8; shape.lineTo(Math.sin(a)*dist, -Math.cos(a)*dist);}
+  shape.lineTo(0,0);
+  const g=new THREE.ShapeGeometry(shape);
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0x1f7a70,transparent:true,opacity:0.12,side:THREE.DoubleSide}));
+  m.rotation.x=-Math.PI/2; m.position.y=0.02; scene.add(m);
+}
+
+// 自车（青色长方体）
+const ego=new THREE.Mesh(new THREE.BoxGeometry(1.9,1.5,4.6),
+  new THREE.MeshStandardMaterial({color:0x33d9f2,metalness:0.3,roughness:0.4}));
+ego.position.set(0,0.75,0); scene.add(ego);
+
+// 白模加载 + 摆放
+const loader = new GLTFLoader();
+const MODEL = {
+  1:'models/polypizza_pedestrian_man.glb',
+  2:'models/kenney_sedan.glb',
+  3:'models/polypizza_bus.glb',
+  4:'models/kenney_truck.glb',
+  5:'models/polypizza_scooter.glb',
+  6:'models/polypizza_motorcycle.glb',
+  7:'models/kenney_van.glb',
+};
+const SIZE = { // 归一化目标 (长,宽,高) 米 —— 与 export_models.py 一致
+  1:[0.5,0.5,1.7], 2:[4.6,1.9,1.5], 3:[10,2.5,3.5], 4:[8,2.5,3.2],
+  5:[2.1,0.8,1.5], 6:[2.1,0.8,1.5], 7:[5.5,2.1,2.4],
+};
+// 场景里摆的目标（type, 横向x, 前向y）
+const targets = [
+  {type:2, x:0.3,  y:18},  // 轿车 正前偏右
+  {type:4, x:-3.2,y:28},  // 货车 左前
+  {type:3, x:3.6,  y:45},  // 大巴 右前远
+  {type:1, x:-5.5, y:12},  // 行人 左近
+  {type:6, x:5.0,  y:22},  // 摩托 右前
+  {type:5, x:-1.5, y:9},   // 自行车 近
+  {type:7, x:2.0,  y:38},  // 厢车 远
+];
+// 白色材质（统一白模外观）
+const white = new THREE.MeshStandardMaterial({color:0xe8edf3,metalness:0.05,roughness:0.75});
+
+function normalize(gltf, target){
+  const root=gltf.scene;
+  const box=new THREE.Box3().setFromObject(root);
+  const sz=new THREE.Vector3(); box.getSize(sz);
+  const c=new THREE.Vector3(); box.getCenter(c);
+  const kx=target[1]/sz.x, ky=target[2]/sz.y, kz=target[0]/sz.z;
+  root.scale.set(kx,ky,kz);
+  root.position.set(-c.x*kx, -box.min.y*ky, -c.z*kz);
+  root.traverse(o=>{ if(o.isMesh){ o.material=white; o.castShadow=false; }});
+  return root;
+}
+
+let loaded=0;
+targets.forEach((t,i)=>{
+  loader.load(MODEL[t.type], gltf=>{
+    const obj=normalize(gltf, SIZE[t.type]);
+    obj.position.x += t.x;
+    obj.position.z -= t.y;   // 前向 = -Z
+    // 车头朝 -Z：多数 GLB 长轴已是 Z，直接放；个别需要转 180°，用 type 判断
+    if(t.type===3 || t.type===4) obj.rotation.y = Math.PI;
+    scene.add(obj);
+    loaded++;
+    document.getElementById('tip').textContent = `已加载 ${loaded}/${targets.length} 个白模 · 鼠标拖动旋转 · 滚轮缩放`;
+  }, undefined, err=>console.error('load fail', MODEL[t.type], err));
+});
+
+function animate(){
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>

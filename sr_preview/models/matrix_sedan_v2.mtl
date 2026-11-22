@@ -1,0 +1,12 @@
+newmtl surf0_CarPaint
+Kd 0.47 0.48 0.49
+
+newmtl surf1_CarLight
+Kd 0.47 0.48 0.49
+
+newmtl surf2_Shadow
+Kd 0.47 0.48 0.49
+
+newmtl surf3_Detail
+Kd 0.47 0.48 0.49
+

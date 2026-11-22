@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P7 SR · 天玑夜间风格复刻</title>
+<style>
+  body{margin:0;background:#000;color:#cfd8e3;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;overflow:hidden}
+  #app{position:relative;width:100vw;height:100vh}
+  canvas{display:block}
+  #hud{position:absolute;top:0;left:0;right:0;padding:14px 22px;background:linear-gradient(#000c,transparent);pointer-events:none}
+  #hud h1{margin:0;font-size:16px;color:#fff;letter-spacing:2px;font-weight:300}
+  #hud .sub{margin-top:3px;font-size:11px;color:#6d7c8c;letter-spacing:1px}
+  #panel{position:absolute;left:20px;bottom:18px;background:#0a0d12cc;border:1px solid #1c2836;padding:11px 14px;border-radius:9px;font-size:11px;line-height:1.85;max-width:320px;pointer-events:none}
+  #panel b{color:#dfe8f2}
+  #ctrls{position:absolute;right:20px;bottom:18px;display:flex;flex-direction:column;gap:7px}
+  #ctrls button{background:#0e141c;color:#cfe0f0;border:1px solid #26384a;border-radius:7px;padding:8px 12px;font-size:12px;cursor:pointer;min-width:128px}
+  #ctrls button:hover{background:#16222f;border-color:#8fa8c0}
+  #ctrls button.on{background:#1b2b38;border-color:#9fb6cc;color:#fff}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <h1>SR · 天玑夜间风格</h1>
+    <div class="sub">程序化白模 · 银白高光 · 纯黑背景 · 细白车道线 · 深色自车红尾灯</div>
+  </div>
+  <div id="panel">
+    <b>风格要点</b><br>
+    · 车身银白高光：车顶亮、车侧深灰（环境反射）<br>
+    · 深色车窗 + 深色轮<br>
+    · 自车深色 + 红色贯穿尾灯<br>
+    · 纯黑背景（无网格）、细白车道线 + 白箭头<br>
+    · 橙锥桶、车下柔和阴影<br>
+    <b>车型</b>：轿车/厢车/卡车/大巴/摩托/行人（沿用前版白模）
+  </div>
+  <div id="ctrls">
+    <button id="btnShow" class="on">视角：车模陈列</button>
+    <button id="btnDrive">视角：跟车行驶</button>
+    <button id="btnSilver" class="on">车漆：银白高光</button>
+    <button id="btnMatte">车漆：哑光白</button>
+    <button id="btnNight" class="on">环境：夜间</button>
+    <button id="btnDay">环境：白天</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/package/build/three.module.js",
+  "three/addons/": "./vendor/package/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const app=document.getElementById('app');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x000000);
+scene.fog=new THREE.FogExp2(0x000000,0.006);
+
+const camera=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,0.1,500);
+camera.position.set(0,7.5,-8);camera.lookAt(0,1,10);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=0.92;
+app.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,1,12);controls.enableDamping=true;
+
+// 环境反射：金属漆立体光影的关键
+const pmrem=new THREE.PMREMGenerator(renderer);
+const envRT=pmrem.fromScene(new RoomEnvironment(),0.04);
+scene.environment=envRT.texture;
+
+const key=new THREE.DirectionalLight(0xffffff,2.0);key.position.set(-10,22,14);scene.add(key);
+const rim=new THREE.DirectionalLight(0xbfd4ff,0.9);rim.position.set(12,8,-6);scene.add(rim);
+scene.add(new THREE.AmbientLight(0x8899aa,0.3));
+
+// ===== 共享材质（天玑风格 + 可切换车漆）=====
+let paintMode='silver';
+const silverMat=new THREE.MeshStandardMaterial({color:0xc2cad6,metalness:0.6,roughness:0.34,envMapIntensity:1.5});
+const matteMat =new THREE.MeshStandardMaterial({color:0xd8dee6,metalness:0.05,roughness:0.8, envMapIntensity:0.6});
+const darkMat  =new THREE.MeshStandardMaterial({color:0x3a424e,metalness:0.75,roughness:0.28,envMapIntensity:2.2}); // 自车深色
+const glassMat =new THREE.MeshStandardMaterial({color:0x1c2530,roughness:0.35,metalness:0.12});
+const tireMat  =new THREE.MeshStandardMaterial({color:0x252d38,roughness:0.75});
+function curPaint(){return paintMode==='silver'?silverMat:matteMat;}
+
+const bodyMeshes=[]; // 所有车身 mesh（车漆切换用）
+function addBody(mesh){bodyMeshes.push(mesh);return mesh;}
+function box(g,w,h,d,x,y,z,mat,shadow){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);
+  if(shadow)m.castShadow=true;g.add(m);return m;
+}
+
+// ===== 程序化白模（沿用前版造型，换天玑银白材质）=====
+function makeSedan(x,z,isEgo){
+  const g=new THREE.Group();
+  const p=isEgo?darkMat:curPaint();
+  addBody(box(g,1.9,0.95,4.5, 0,0.72,0, p,true));             // 底盘
+  addBody(box(g,1.62,0.62,2.4, 0,1.48,0, p,true));            // 车顶
+  box(g,1.5,0.55,0.05, 0,1.45,-1.18, glassMat);               // 前风挡
+  box(g,1.5,0.55,0.05, 0,1.45, 1.18, glassMat);               // 后风挡
+  for(const sx of [-1,1])box(g,0.04,0.48,2.0, sx*0.83,1.45,0, glassMat);
+  for(const sx of [-1,1])for(const zz of [-1.45,1.45]){
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.36,0.36,0.2,16),tireMat);
+    w.rotation.z=Math.PI/2;w.position.set(sx*0.94,0.36,zz);g.add(w);
+  }
+  g.position.set(x,0,z);g.rotation.y=Math.PI;scene.add(g);
+  if(isEgo)addEgoTail(g);
+  return g;
+}
+function makeVan(x,z){
+  const g=new THREE.Group();const p=curPaint();
+  addBody(box(g,1.95,1.75,5.0, 0,1.0,0, p,true));
+  box(g,1.7,0.85,0.05, 0,1.35,-2.53, glassMat);
+  for(const sx of [-1,1])box(g,0.04,0.75,3.4, sx*0.985,1.4,0.1, glassMat);
+  for(const sx of [-1,1])for(const zz of [-1.7,1.6]){
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.2,16),tireMat);
+    w.rotation.z=Math.PI/2;w.position.set(sx*0.98,0.4,zz);g.add(w);
+  }
+  g.position.set(x,0,z);g.rotation.y=Math.PI;scene.add(g);return g;
+}
+function makeTruck(x,z){
+  const g=new THREE.Group();const p=curPaint();
+  addBody(box(g,2.3,2.3,2.2, 0,1.3,-2.9, p,true));   // 驾驶室
+  addBody(box(g,2.4,2.6,5.4, 0,1.55,1.0, p,true));   // 货厢
+  box(g,1.9,0.9,0.05, 0,1.7,-4.02, glassMat);
+  for(const sx of [-1,1])box(g,0.04,0.8,1.4, sx*1.16,1.7,-2.9, glassMat);
+  for(const sx of [-1,1])for(const zz of [-3.2,1.5,3.2]){
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.24,16),tireMat);
+    w.rotation.z=Math.PI/2;w.position.set(sx*1.2,0.5,zz);g.add(w);
+  }
+  g.position.set(x,0,z);g.rotation.y=Math.PI;scene.add(g);return g;
+}
+function makeBus(x,z){
+  const g=new THREE.Group();const p=curPaint();
+  addBody(box(g,2.5,2.8,10, 0,1.55,0, p,true));
+  for(const sx of [-1,1])box(g,0.06,0.95,8.4, sx*1.26,2.15,0, glassMat);
+  box(g,2.0,1.0,0.06, 0,2.15,-5.02, glassMat);
+  for(const sx of [-1,1])for(const zz of [-3.3,3.3]){
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.28,14),tireMat);
+    w.rotation.z=Math.PI/2;w.position.set(sx*1.25,0.5,zz);g.add(w);
+  }
+  g.position.set(x,0,z);g.rotation.y=Math.PI;scene.add(g);return g;
+}
+function makeMotorcycle(x,z){
+  const g=new THREE.Group();const p=curPaint();
+  addBody(box(g,0.5,0.45,1.8, 0,0.72,0, p,true));
+  addBody(box(g,0.42,0.5,0.35, 0,0.95,-0.85, p));
+  box(g,0.7,0.06,0.06, 0,1.15,-0.8, tireMat);
+  box(g,0.42,0.12,0.7, 0,0.98,0.15, tireMat);
+  for(const zz of [-0.75,0.75]){
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.36,0.36,0.16,16),tireMat);
+    w.rotation.z=Math.PI/2;w.position.set(0,0.36,zz);g.add(w);
+  }
+  g.position.set(x,0,z);g.rotation.y=Math.PI;scene.add(g);return g;
+}
+function makePedestrian(x,z){
+  const g=new THREE.Group();
+  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(0.22,0.55,4,8),curPaint());torso.position.y=1.05;torso.castShadow=true;g.add(torso);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.15,12,10),curPaint());head.position.y=1.62;head.castShadow=true;g.add(head);
+  for(const sx of [-1,1]){
+    const leg=new THREE.Mesh(new THREE.CapsuleGeometry(0.085,0.5,4,6),tireMat);leg.position.set(sx*0.11,0.35,0);g.add(leg);
+    const arm=new THREE.Mesh(new THREE.CapsuleGeometry(0.07,0.45,4,6),curPaint());arm.position.set(sx*0.3,1.05,0);g.add(arm);
+  }
+  g.position.set(x,0,z);g.rotation.y=Math.PI;scene.add(g);return g;
+}
+// 自车红色贯穿尾灯
+function addEgoTail(g){
+  const tail=new THREE.Mesh(new THREE.BoxGeometry(1.75,0.16,0.08),new THREE.MeshBasicMaterial({color:0xff1a2e}));
+  tail.position.set(0,0.9,2.35);g.add(tail);
+}
+
+// ===== 细白车道线 + 白箭头 =====
+function whiteLane(x){
+  const geo=new THREE.PlaneGeometry(0.07,70);
+  const m=new THREE.MeshBasicMaterial({color:0xdfe8f2,transparent:true,opacity:0.45,depthWrite:false,fog:true,side:THREE.DoubleSide});
+  const mesh=new THREE.Mesh(geo,m);mesh.rotation.x=-Math.PI/2;mesh.position.set(x,0.05,28);scene.add(mesh);
+}
+whiteLane(-3.4);whiteLane(-1.1);whiteLane(1.1);whiteLane(3.4);
+function arrow(x,z,rot){
+  const g=new THREE.Group();
+  const m=new THREE.MeshBasicMaterial({color:0xf2f7ff,transparent:true,opacity:0.9,depthWrite:false,side:THREE.DoubleSide});
+  const shaft=new THREE.Mesh(new THREE.PlaneGeometry(0.22,1.7),m);shaft.rotation.x=-Math.PI/2;shaft.position.set(0,0.025,-0.7);g.add(shaft);
+  const head=new THREE.Mesh(new THREE.ConeGeometry(0.45,0.9,3),m);head.rotation.x=Math.PI/2;head.position.set(0,0.025,0.5);g.add(head);
+  g.position.set(x,0,z);g.rotation.y=rot||0;scene.add(g);
+}
+arrow(0,10,0);arrow(0,24,Math.PI/12);
+// 橙锥桶
+function cone(x,z){
+  const g=new THREE.Group();
+  const c=new THREE.Mesh(new THREE.ConeGeometry(0.28,0.7,12),new THREE.MeshStandardMaterial({color:0xff6a3a,roughness:0.7}));
+  c.position.y=0.35;c.castShadow=true;g.add(c);
+  const b=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.2,0.12,12),new THREE.MeshStandardMaterial({color:0xf2f2f2,roughness:0.7}));
+  b.position.y=0.38;g.add(b);
+  g.position.set(x,0,z);scene.add(g);
+}
+cone(3.0,8);cone(3.3,11);
+// 地面：夜间只接阴影（隐形），白天显示沥青灰
+const nightGroundMat=new THREE.ShadowMaterial({opacity:0.42});
+const dayGroundMat=new THREE.MeshStandardMaterial({color:0x3a4149,roughness:0.95,metalness:0.0});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(500,500),nightGroundMat);
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+
+// ===== 摆车：错落分布，一辆深色自车 =====
+makeSedan(-3.5,14);makeSedan(1.16,13);makeVan(3.5,18);
+makeSedan(-1.16,24);makeTruck(2.3,25);makeMotorcycle(3.5,32);makeBus(-2.3,40);
+makePedestrian(3.0,9);
+makeSedan(0,6,true);   // 自车（深色+红尾灯）
+
+// ===== 视角 / 车漆切换 =====
+const bShow=document.getElementById('btnShow'),bDrive=document.getElementById('btnDrive');
+function setView(v){
+  const show=v==='show';bShow.classList.toggle('on',show);bDrive.classList.toggle('on',!show);
+  if(show){camera.position.set(0,7.5,-8);controls.target.set(0,1,12);}
+  else{camera.position.set(0,6.5,1);controls.target.set(0,1,20);}
+}
+bShow.onclick=()=>setView('show');bDrive.onclick=()=>setView('drive');
+const bSilver=document.getElementById('btnSilver'),bMatte=document.getElementById('btnMatte');
+function setPaint(m){
+  paintMode=m;bSilver.classList.toggle('on',m==='silver');bMatte.classList.toggle('on',m==='matte');
+  bodyMeshes.forEach(o=>{if(o.material!==darkMat)o.material=curPaint();});
+}
+bSilver.onclick=()=>setPaint('silver');bMatte.onclick=()=>setPaint('matte');
+
+// ===== 白天 / 夜间环境切换 =====
+const bNight=document.getElementById('btnNight'),bDay=document.getElementById('btnDay');
+let envMode='night';
+function setEnv(mode){
+  envMode=mode;
+  bNight.classList.toggle('on',mode==='night');bDay.classList.toggle('on',mode==='day');
+  if(mode==='night'){
+    scene.background=new THREE.Color(0x000000);
+    scene.fog=new THREE.FogExp2(0x000000,0.006);
+    ground.material=nightGroundMat;
+    key.intensity=2.0;rim.intensity=0.9;
+    renderer.toneMappingExposure=0.92;
+    glassMat.color.set(0x1c2530);
+  }else{
+    // 白天：浅灰蓝天空、可见沥青地面、明亮柔和光照
+    scene.background=new THREE.Color(0x9fb3c8);
+    scene.fog=new THREE.FogExp2(0x9fb3c8,0.004);
+    ground.material=dayGroundMat;
+    key.intensity=2.6;rim.intensity=1.3;
+    renderer.toneMappingExposure=1.15;
+    glassMat.color.set(0x2a3644);
+  }
+}
+bNight.onclick=()=>setEnv('night');bDay.onclick=()=>setEnv('day');
+
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>

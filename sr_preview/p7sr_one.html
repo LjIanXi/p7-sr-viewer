@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P7 SR · 天玑夜间风格复刻</title>
+<style>
+  body{margin:0;background:#000;color:#cfd8e3;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;overflow:hidden}
+  #app{position:relative;width:100vw;height:100vh}
+  canvas{display:block}
+  #hud{position:absolute;top:0;left:0;right:0;padding:14px 22px;background:linear-gradient(#000c,transparent);pointer-events:none}
+  #hud h1{margin:0;font-size:16px;color:#fff;letter-spacing:2px;font-weight:300}
+  #hud .sub{margin-top:3px;font-size:11px;color:#6d7c8c;letter-spacing:1px}
+  #panel{position:absolute;left:20px;bottom:18px;background:#0a0d12cc;border:1px solid #1c2836;padding:11px 14px;border-radius:9px;font-size:11px;line-height:1.85;max-width:330px;pointer-events:none}
+  #panel b{color:#dfe8f2}
+  /* 白天模式：HUD 文字改深色，避免浅色天空下看不清 */
+  body.day #hud h1{color:#16202c;text-shadow:0 1px 2px #ffffffaa}
+  body.day #hud .sub{color:#3a4a5c}
+  body.day #hud{background:linear-gradient(#ffffff99,transparent)}
+  #ctrls{position:absolute;right:20px;bottom:18px;display:flex;flex-direction:column;gap:7px}
+  #ctrls button{background:#0e141c;color:#cfe0f0;border:1px solid #26384a;border-radius:7px;padding:8px 12px;font-size:12px;cursor:pointer;min-width:128px}
+  #ctrls button:hover{background:#16222f;border-color:#8fa8c0}
+  #ctrls button.on{background:#1b2b38;border-color:#9fb6cc;color:#fff}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <h1>SR · 天玑风格</h1>
+    <div class="sub">流线型白模 · 柔和日光地面 · 细白车道线 · 深色自车红尾灯</div>
+  </div>
+  <div id="panel">
+    <b>风格要点</b><br>
+    · 地面：蓝灰渐变 + 大气雾，远处化进天光（无硬地平线）<br>
+    · 车道线：白色软边、随距离淡出<br>
+    · 轿车：侧面轮廓挤出 + 大圆角，长头长尾流线舱<br>
+    · 车身投影 + 车下接触阴影，自车深色 + 红尾灯<br>
+    <b>车型</b>：轿车/厢车/卡车/大巴/摩托/行人
+  </div>
+  <div id="ctrls">
+    <button id="btnShow" class="on">视角：车模陈列</button>
+    <button id="btnDrive">视角：跟车行驶</button>
+    <button id="btnSoft" class="on">环境：柔和日光</button>
+    <button id="btnNight">环境：夜间</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/package/build/three.module.js",
+  "three/addons/": "./vendor/package/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const app=document.getElementById('app');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x000000);
+scene.fog=new THREE.FogExp2(0x000000,0.006);
+
+const camera=new THREE.PerspectiveCamera(38,innerWidth/innerHeight,0.1,500);
+camera.position.set(-13,1.25,16);camera.lookAt(0,0.85,16);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
+app.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,0.85,16);controls.enableDamping=true;
+
+// ===== 光照：主光带阴影（投影的关键）=====
+const key=new THREE.DirectionalLight(0xffffff,2.3);
+key.position.set(-14,26,2);
+key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);
+key.shadow.camera.left=-28;key.shadow.camera.right=28;
+key.shadow.camera.top=32;key.shadow.camera.bottom=-32;
+key.shadow.camera.near=1;key.shadow.camera.far=140;
+key.shadow.camera.updateProjectionMatrix();
+key.shadow.bias=-0.0005;key.shadow.normalBias=0.02;
+key.target.position.set(0,0,18);scene.add(key.target);scene.add(key);
+const rim=new THREE.DirectionalLight(0xbfd4ff,0.7);rim.position.set(14,9,-10);scene.add(rim);
+const fill=new THREE.DirectionalLight(0xffffff,0.35);fill.position.set(8,6,26);scene.add(fill);
+const amb=new THREE.AmbientLight(0x8899aa,0.4);scene.add(amb);
+
+// ===== 共享材质：素白车漆（无金属感）+ 深色玻璃 =====
+const paintMat=new THREE.MeshStandardMaterial({color:0xe9edf2,metalness:0.0,roughness:0.62});
+const egoMat  =new THREE.MeshStandardMaterial({color:0x2c333d,metalness:0.15,roughness:0.55}); // 自车深色
+const pantMat =new THREE.MeshStandardMaterial({color:0xc5cfda,metalness:0.0,roughness:0.68}); // 行人裤子：浅冷灰
+const glassMat=new THREE.MeshStandardMaterial({color:0x121922,metalness:0.0,roughness:0.22});
+const tireMat =new THREE.MeshStandardMaterial({color:0x1b2129,roughness:0.88});
+
+function box(g,w,h,d,x,y,z,mat,shadow){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);
+  if(shadow){m.castShadow=true;m.receiveShadow=true;}
+  g.add(m);return m;
+}
+// 圆角车身部件
+function rbox(g,w,h,d,x,y,z,mat,shadow,radius){
+  const r=radius||Math.min(w,h,d)*0.18;
+  const m=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,3,r),mat);m.position.set(x,y,z);
+  if(shadow){m.castShadow=true;m.receiveShadow=true;}
+  g.add(m);return m;
+}
+function wheel(g,r,w,x,y,z,seg){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,w,seg||16),tireMat);
+  m.rotation.z=Math.PI/2;m.position.set(x,y,z);
+  m.castShadow=true;m.receiveShadow=true;g.add(m);return m;
+}
+
+// ===== 车下接触投影（柔和黑晕，补足纯黑背景上看不见的落地感）=====
+const blobTex=(()=>{
+  const c=document.createElement('canvas');c.width=c.height=128;
+  const x=c.getContext('2d');
+  const gd=x.createRadialGradient(64,64,4,64,64,64);
+  gd.addColorStop(0,'rgba(0,0,0,0.85)');
+  gd.addColorStop(0.55,'rgba(0,0,0,0.45)');
+  gd.addColorStop(1,'rgba(0,0,0,0)');
+  x.fillStyle=gd;x.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+})();
+const contactMeshes=[];
+function contactShadow(g,w,d,nightOpacity){
+  const night=nightOpacity===undefined?0.6:nightOpacity;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),
+    new THREE.MeshBasicMaterial({map:blobTex,transparent:true,opacity:night,depthWrite:false}));
+  m.rotation.x=-Math.PI/2;m.position.y=0.012;
+  m.userData.night=night;m.userData.soft=night*0.34;   // 浅色地面上阴影要淡一些
+  contactMeshes.push(m);g.add(m);return m;
+}
+
+// ===== 程序化白模 =====
+// ===== 流线型轿车：平滑下车身 + 更窄的座舱（形成肩线）+ 贴面车窗 =====
+// 注意：ExtrudeGeometry 的 bevelSize 会把轮廓「外扩」bevelSize，所以外形尺寸按小值设计
+const SEDAN={L:2.26,WB:1.40,ARCH:0.48,YB:0.24,DEPTH:1.60,BEV:0.07,CAB_DEPTH:1.42,CAB_BEV:0.03};
+const cabHalf=SEDAN.CAB_DEPTH/2+SEDAN.CAB_BEV;      // 座舱半宽 0.78（肩线由此产生）
+function extrudeSide(shape,depth,bev){
+  const geo=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:true,
+    bevelThickness:bev,bevelSize:bev,bevelSegments:4,curveSegments:24,steps:1});
+  geo.rotateY(Math.PI/2);                           // shape x → -z（车头朝 -z）
+  geo.computeBoundingBox();
+  const bb=geo.boundingBox;
+  geo.translate(-(bb.min.x+bb.max.x)/2,0,0);        // 左右居中（总宽 = depth + 2*bevelThickness）
+  geo.computeVertexNormals();
+  return geo;
+}
+const sedanBodyGeo=(()=>{
+  const {L,WB,ARCH,YB}=SEDAN;
+  const s=new THREE.Shape();
+  s.moveTo(-L,YB);
+  s.quadraticCurveTo(-L-0.05,0.44,-L+0.04,0.60);    // 尾部圆角
+  s.quadraticCurveTo(-1.90,0.74,-1.45,0.80);        // 行李厢上沿
+  s.lineTo(0.95,0.82);                              // 腰线（座舱坐落其上）
+  s.quadraticCurveTo(1.40,0.82,1.70,0.76);          // 风挡下沿 → 机盖
+  s.quadraticCurveTo(2.02,0.72,2.14,0.66);          // 发动机盖
+  s.quadraticCurveTo(2.30,0.60,2.26,0.42);          // 前脸
+  s.quadraticCurveTo(2.24,YB+0.01,2.04,YB);
+  s.lineTo(WB+ARCH,YB);
+  s.absarc(WB,YB,ARCH,0,Math.PI,false);             // 前轮拱
+  s.lineTo(-WB+ARCH,YB);
+  s.absarc(-WB,YB,ARCH,0,Math.PI,false);            // 后轮拱
+  s.lineTo(-L,YB);
+  return extrudeSide(s,SEDAN.DEPTH,SEDAN.BEV);
+})();
+const sedanCabinGeo=(()=>{
+  const s=new THREE.Shape();
+  s.moveTo(-1.58,0.72);                             // 座舱底面（沉进车身，避免接缝漏光）
+  s.quadraticCurveTo(-1.30,0.78,-0.58,1.16);        // 后风挡
+  s.quadraticCurveTo(-0.34,1.23,-0.02,1.22);        // 车顶
+  s.lineTo(0.36,1.21);
+  s.quadraticCurveTo(0.72,1.14,1.06,0.78);          // 前风挡
+  s.lineTo(1.10,0.72);
+  s.lineTo(-1.58,0.72);
+  return extrudeSide(s,SEDAN.CAB_DEPTH,SEDAN.CAB_BEV);
+})();
+// 侧窗：沿车长方向的梯形薄片，贴在座舱平整侧面外侧（底边要高于车身肩线）
+const sideWinGeo=(()=>{
+  const s=new THREE.Shape();
+  s.moveTo(0.90,0.860);
+  s.quadraticCurveTo(0.80,1.010,0.52,1.100);   // 前缘沿 A 柱内侧斜上（底部让出 A 柱）
+  s.lineTo(-0.24,1.135);                       // 平顶
+  s.quadraticCurveTo(-0.60,1.095,-0.90,0.945); // 后缘斜下
+  s.lineTo(-1.02,0.860);
+  s.lineTo(0.90,0.860);
+  const geo=new THREE.ExtrudeGeometry(s,{depth:0.02,bevelEnabled:false,curveSegments:14});
+  geo.rotateY(Math.PI/2);
+  return geo;
+})();
+const winMat=new THREE.MeshStandardMaterial({color:0x1b2330,metalness:0.0,roughness:0.3,side:THREE.DoubleSide});
+const egoWinMat=new THREE.MeshStandardMaterial({color:0x0a0f15,metalness:0.0,roughness:0.3,side:THREE.DoubleSide});
+// 前后风挡：沿座舱曲线生成的玻璃薄带（贴合曲面，不会浮空或被车身吞掉）
+function glassBand(p0,c,p1,thick,width){
+  const curve=new THREE.QuadraticBezierCurve(
+    new THREE.Vector2(p0[0],p0[1]),new THREE.Vector2(c[0],c[1]),new THREE.Vector2(p1[0],p1[1]));
+  const N=20,off=0.034;                    // ≈ bevelSize+2mm，紧贴挤出后外扩的曲面
+  const A=[],B=[];
+  for(let i=0;i<=N;i++){
+    const t=i/N,qt=curve.getPoint(t),tg=curve.getTangent(t);
+    const nx=tg.y,ny=-tg.x;                // 外法向（端点顺序决定朝外）
+    A.push([qt.x+nx*(off+thick),qt.y+ny*(off+thick)]);
+    B.push([qt.x+nx*off,qt.y+ny*off]);
+  }
+  const s=new THREE.Shape();
+  s.moveTo(A[0][0],A[0][1]);
+  for(let i=1;i<=N;i++)s.lineTo(A[i][0],A[i][1]);
+  for(let i=N;i>=0;i--)s.lineTo(B[i][0],B[i][1]);
+  s.closePath();
+  const geo=new THREE.ExtrudeGeometry(s,{depth:width,bevelEnabled:false,curveSegments:1});
+  geo.rotateY(Math.PI/2);
+  geo.computeBoundingBox();
+  const bb=geo.boundingBox;
+  geo.translate(-(bb.min.x+bb.max.x)/2,0,0);
+  return geo;
+}
+const rearGlassGeo=glassBand([-0.64,1.10],[-1.30,0.78],[-1.58,0.72],0.018,1.26);  // 从车顶向行李箱方向，保证法向朝外
+const frontGlassGeo=glassBand([1.06,0.78],[0.72,1.14],[0.44,1.15],0.018,1.26);
+function makeSedan(x,z,isEgo){
+  const g=new THREE.Group();
+  const p=isEgo?egoMat:paintMat;
+  const wm=isEgo?egoWinMat:winMat;
+  const body=new THREE.Mesh(sedanBodyGeo,p);body.castShadow=true;body.receiveShadow=true;g.add(body);
+  const cabin=new THREE.Mesh(sedanCabinGeo,p);cabin.castShadow=true;cabin.receiveShadow=true;g.add(cabin);
+  for(const sx of [-1,1]){
+    const win=new THREE.Mesh(sideWinGeo,wm);
+    win.position.x=sx*(cabHalf+0.01);
+    g.add(win);
+  }
+  g.add(new THREE.Mesh(frontGlassGeo,wm));
+  g.add(new THREE.Mesh(rearGlassGeo,wm));
+  for(const sx of [-1,1])for(const sz of [-1,1])wheel(g,0.32,0.20,sx*0.76,0.32,sz*SEDAN.WB,20);
+  contactShadow(g,2.0,4.8,0.6);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;scene.add(g);
+  if(isEgo)addEgoTail(g);
+  return g;
+}
+// 厢式车/卡车/大巴共用：侧面轮廓挤出 + 底部半圆轮拱切口（车轮有专门凹槽，整轮露出）
+function archBodyGeo(o){
+  const {L,dep,bev,yb,yt,R=0.18,arches=[]}=o;
+  const s=new THREE.Shape();
+  const list=arches.slice().sort((a,b)=>a.x-b.x);     // shape +x = 车头，从车尾往车头走
+  s.moveTo(-L+R,yb);
+  for(const a of list){
+    s.lineTo(a.x-a.r,yb);
+    s.absarc(a.x,yb,a.r,Math.PI,0,true);              // 经过上方，挖出半圆拱
+  }
+  s.lineTo(L-R,yb);
+  s.quadraticCurveTo(L,yb,L,yb+R);                    // 前下圆角
+  s.lineTo(L,yt-R);
+  s.quadraticCurveTo(L,yt,L-R,yt);                    // 前上圆角
+  s.lineTo(-L+R,yt);
+  s.quadraticCurveTo(-L,yt,-L,yt-R);                  // 后上圆角
+  s.lineTo(-L,yb+R);
+  s.quadraticCurveTo(-L,yb,-L+R,yb);                  // 后下圆角
+  return extrudeSide(s,dep,bev);
+}
+// 厢车：车身带两个轮拱，轮子整轮露在拱里
+const VAN={L:2.5,DEP:1.83,BEV:0.06,YB:0.30,YT:1.86,AR:0.52,WZ:1.60};
+const vanGeo=archBodyGeo({L:VAN.L,dep:VAN.DEP,bev:VAN.BEV,yb:VAN.YB,yt:VAN.YT,R:0.20,
+  arches:[{x:-VAN.WZ,r:VAN.AR},{x:VAN.WZ,r:VAN.AR}]});
+function makeVan(x,z){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(vanGeo,paintMat);body.castShadow=true;body.receiveShadow=true;g.add(body);
+  box(g,1.36,0.6,0.05, 0,1.44,-2.56, glassMat);          // 前风挡
+  for(const sx of [-1,1]){
+    box(g,0.05,0.46,1.5, sx*0.965,1.42,-1.55, glassMat); // 驾驶室侧窗
+    box(g,0.05,0.46,1.9, sx*0.965,1.42,0.35, glassMat);  // 后舱侧窗
+  }
+  for(const sx of [-1,1])for(const sz of [-1,1])wheel(g,0.36,0.20,sx*0.865,0.36,sz*VAN.WZ,20);
+  contactShadow(g,2.1,5.2,0.6);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;scene.add(g);return g;
+}
+// 卡车：驾驶室与货厢都带轮拱（最后排轮子落在货厢拱里，不会穿模）
+const TRUCK={CW:2.18,WW:2.28,BEV:0.06,YB:0.30,AR:0.60};
+const cabGeo=archBodyGeo({L:1.10,dep:TRUCK.CW,bev:TRUCK.BEV,yb:TRUCK.YB,yt:2.45,R:0.16,
+  arches:[{x:0.30,r:TRUCK.AR}]});                       // 局部：前轮 z=-0.30 相对驾驶室中心
+const boxGeo=archBodyGeo({L:2.70,dep:TRUCK.WW,bev:TRUCK.BEV,yb:TRUCK.YB,yt:2.85,R:0.16,
+  arches:[{x:-0.32,r:TRUCK.AR},{x:-1.45,r:TRUCK.AR}]}); // 局部：中/后轮
+function makeTruck(x,z){
+  const g=new THREE.Group();const p=paintMat;
+  const cab=new THREE.Mesh(cabGeo,p);cab.position.z=-2.9;cab.castShadow=true;cab.receiveShadow=true;g.add(cab);
+  const cargo=new THREE.Mesh(boxGeo,p);cargo.position.z=1.0;cargo.castShadow=true;cargo.receiveShadow=true;g.add(cargo);
+  box(g,1.55,0.82,0.05, 0,1.78,-4.06, glassMat);        // 前风挡
+  for(const sx of [-1,1])box(g,0.05,0.72,1.32, sx*1.135,1.78,-2.9, glassMat); // 侧窗
+  for(const sx of [-1,1]){
+    wheel(g,0.40,0.24,sx*1.02,0.40,-3.2,20);
+    wheel(g,0.40,0.24,sx*1.02,0.40,1.32,20);
+    wheel(g,0.40,0.24,sx*1.02,0.40,2.45,20);
+  }
+  contactShadow(g,2.6,7.9,0.62);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;scene.add(g);return g;
+}
+// 大巴：车身带前后轮拱
+const busGeo=archBodyGeo({L:5.0,dep:2.38,bev:0.06,yb:0.30,yt:2.95,R:0.22,
+  arches:[{x:-3.3,r:0.68},{x:3.3,r:0.68}]});
+function makeBus(x,z){
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(busGeo,paintMat);body.castShadow=true;body.receiveShadow=true;g.add(body);
+  for(const sx of [-1,1])box(g,0.05,0.9,8.3, sx*1.235,2.02,0, glassMat);  // 侧窗带
+  box(g,1.74,1.0,0.05, 0,1.98,-5.06, glassMat);                            // 前风挡
+  box(g,1.74,0.75,0.05, 0,2.05,5.06, glassMat);                            // 后窗
+  for(const sx of [-1,1])for(const sz of [-1,1])wheel(g,0.44,0.28,sx*1.10,0.44,sz*3.3,20);
+  contactShadow(g,2.7,10.2,0.62);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;scene.add(g);return g;
+}
+// 摩托
+function makeMotorcycle(x,z){
+  const g=new THREE.Group();const p=paintMat;
+  rbox(g,0.5,0.45,1.8, 0,0.72,0, p,true,0.14);
+  rbox(g,0.42,0.5,0.35, 0,0.95,-0.85, p,true,0.1);
+  box(g,0.7,0.06,0.06, 0,1.15,-0.8, tireMat);
+  box(g,0.42,0.12,0.7, 0,0.98,0.15, tireMat);
+  wheel(g,0.36,0.16,0,0.36,-0.75);wheel(g,0.36,0.16,0,0.36,0.75);
+  contactShadow(g,1.1,2.4,0.5);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;scene.add(g);return g;
+}
+// 行人
+function makePedestrian(x,z){
+  const g=new THREE.Group();
+  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(0.22,0.55,4,8),paintMat);torso.position.y=1.05;torso.castShadow=true;g.add(torso);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.15,12,10),paintMat);head.position.y=1.62;head.castShadow=true;g.add(head);
+  for(const sx of [-1,1]){
+    const leg=new THREE.Mesh(new THREE.CapsuleGeometry(0.085,0.5,4,6),pantMat);leg.position.set(sx*0.11,0.35,0);leg.castShadow=true;g.add(leg);
+    const arm=new THREE.Mesh(new THREE.CapsuleGeometry(0.07,0.45,4,6),paintMat);arm.position.set(sx*0.3,1.05,0);arm.castShadow=true;g.add(arm);
+  }
+  contactShadow(g,0.9,0.9,0.45);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;scene.add(g);return g;
+}
+// 自车红色贯穿尾灯（贴在新流线尾门上）
+function addEgoTail(g){
+  const tail=new THREE.Mesh(new THREE.BoxGeometry(1.10,0.07,0.05),new THREE.MeshBasicMaterial({color:0xff1a2e}));
+  tail.position.set(0,0.58,2.31);g.add(tail);
+}
+
+// ===== 细白车道线 + 白箭头 =====
+// 白色软边车道线（横向 alpha 渐变，照着参考图的柔白线）
+const laneTex=(()=>{
+  const c=document.createElement('canvas');c.width=64;c.height=8;
+  const x=c.getContext('2d');
+  const gd=x.createLinearGradient(0,0,64,0);
+  gd.addColorStop(0,'rgba(255,255,255,0)');
+  gd.addColorStop(0.30,'rgba(255,255,255,0.92)');
+  gd.addColorStop(0.70,'rgba(255,255,255,0.92)');
+  gd.addColorStop(1,'rgba(255,255,255,0)');
+  x.fillStyle=gd;x.fillRect(0,0,64,8);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+})();
+const laneMat=new THREE.MeshBasicMaterial({map:laneTex,color:0xffffff,transparent:true,opacity:0.95,depthWrite:false,fog:true,side:THREE.DoubleSide});
+function whiteLane(x){
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(0.17,120),laneMat);
+  mesh.rotation.x=-Math.PI/2;mesh.position.set(x,0.05,34);scene.add(mesh);
+}
+whiteLane(-3.4);whiteLane(-1.1);whiteLane(1.1);whiteLane(3.4);
+// 地面箭头：用平面 Shape 画一个完整箭头（不用锥体，避免出现“蘑菇”状立体头）
+const arrowShape=(()=>{
+  const s=new THREE.Shape();
+  s.moveTo(-0.11,-0.95);s.lineTo(0.11,-0.95);s.lineTo(0.11,0.18);
+  s.lineTo(0.38,0.18);s.lineTo(0,0.95);s.lineTo(-0.38,0.18);
+  s.lineTo(-0.11,0.18);s.closePath();return s;
+})();
+const arrowGeo=new THREE.ShapeGeometry(arrowShape);
+const arrowMats=[];
+function arrow(x,z,rot){
+  const g=new THREE.Group();
+  const m=new THREE.MeshBasicMaterial({color:0xf2f7ff,transparent:true,opacity:0.85,depthWrite:false,side:THREE.DoubleSide});
+  arrowMats.push(m);
+  const a=new THREE.Mesh(arrowGeo,m);a.rotation.x=Math.PI/2;a.position.y=0.025;g.add(a);
+  g.position.set(x,0,z);g.rotation.y=rot||0;scene.add(g);
+}
+arrow(0,10,0);arrow(0,24,Math.PI/12);
+// 橙锥桶
+function cone(x,z){
+  const g=new THREE.Group();
+  const c=new THREE.Mesh(new THREE.ConeGeometry(0.28,0.7,12),new THREE.MeshStandardMaterial({color:0xff6a3a,roughness:0.7}));
+  c.position.y=0.35;c.castShadow=true;g.add(c);
+  const b=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.2,0.12,12),new THREE.MeshStandardMaterial({color:0xf2f2f2,roughness:0.7}));
+  b.position.y=0.38;b.castShadow=true;g.add(b);
+  g.position.set(x,0,z);scene.add(g);
+}
+cone(3.0,8);cone(3.3,11);
+
+// ===== 地面 =====
+// 柔和日光：蓝灰地面 + 大气雾，远处化进天光（没有硬地平线）
+const skyTex=(()=>{
+  const c=document.createElement('canvas');c.width=8;c.height=256;
+  const x=c.getContext('2d');
+  const gd=x.createLinearGradient(0,0,0,256);
+  gd.addColorStop(0,'#9bb2c8');gd.addColorStop(0.55,'#b8c8d6');gd.addColorStop(1,'#d0d9e0');
+  x.fillStyle=gd;x.fillRect(0,0,8,256);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+})();
+// 夜间参照图：深蓝天光渐变 + 深蓝路面，车道线亮白
+const nightSkyTex=(()=>{
+  const c=document.createElement('canvas');c.width=8;c.height=256;
+  const x=c.getContext('2d');
+  const gd=x.createLinearGradient(0,0,0,256);
+  gd.addColorStop(0,'#08122c');gd.addColorStop(0.45,'#10254f');gd.addColorStop(1,'#1c3f78');
+  x.fillStyle=gd;x.fillRect(0,0,8,256);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+})();
+const nightGroundMat=new THREE.MeshStandardMaterial({color:0x152a55,roughness:1.0,metalness:0.0});
+const softGroundMat =new THREE.MeshStandardMaterial({color:0x8d99a5,roughness:1.0,metalness:0.0});
+const groundNight=new THREE.Mesh(new THREE.PlaneGeometry(1400,1400),nightGroundMat);
+groundNight.rotation.x=-Math.PI/2;groundNight.receiveShadow=true;scene.add(groundNight);
+const groundSoft=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),softGroundMat);
+groundSoft.rotation.x=-Math.PI/2;groundSoft.receiveShadow=true;scene.add(groundSoft);
+
+// ===== 摆车：错落分布，一辆深色自车 =====
+makeSedan(0,16);
+
+// ===== 视角切换 =====
+const bShow=document.getElementById('btnShow'),bDrive=document.getElementById('btnDrive');
+function setView(v){
+  const show=v==='show';bShow.classList.toggle('on',show);bDrive.classList.toggle('on',!show);
+  if(show){camera.position.set(0,7.5,-8);controls.target.set(0,1,12);}
+  else{camera.position.set(0,6.5,1);controls.target.set(0,1,20);}
+}
+bShow.onclick=()=>setView('show');bDrive.onclick=()=>setView('drive');
+
+// ===== 环境：柔和日光 / 夜间 =====
+const bSoft=document.getElementById('btnSoft'),bNight=document.getElementById('btnNight');
+let envMode='soft';
+function setEnv(mode){
+  envMode=mode;
+  document.body.classList.toggle('day',mode==='soft');
+  bSoft.classList.toggle('on',mode==='soft');bNight.classList.toggle('on',mode==='night');
+  contactMeshes.forEach(m=>{m.material.opacity=(mode==='soft'?m.userData.soft:m.userData.night);});
+  if(mode==='soft'){
+    // 柔和日光：蓝灰地面 + 大气雾，远处融进天光（照着参考图的 SR 画面）
+    scene.background=skyTex;
+    scene.fog=new THREE.FogExp2(0xc2ccd6,0.0125);
+    groundSoft.visible=true;groundNight.visible=false;
+    laneMat.opacity=0.95;
+    arrowMats.forEach(m=>m.opacity=0.22);   // 日光场景里箭头压到很淡，别抢车道线
+    key.intensity=1.7;rim.intensity=0.45;fill.intensity=0.4;amb.intensity=0.65;
+    renderer.toneMappingExposure=1.0;
+  }else{
+    // 夜间：深蓝天光 + 深蓝路面（照着参考图），车道线亮白
+    scene.background=nightSkyTex;
+    scene.fog=new THREE.FogExp2(0x14305f,0.0075);
+    groundSoft.visible=false;groundNight.visible=true;
+    laneMat.opacity=1.0;
+    arrowMats.forEach(m=>m.opacity=0.85);
+    key.intensity=2.4;rim.intensity=0.7;fill.intensity=0.3;amb.intensity=0.35;
+    renderer.toneMappingExposure=1.0;
+  }
+}
+bSoft.onclick=()=>setEnv('soft');bNight.onclick=()=>setEnv('night');
+setEnv('soft');
+// 支持 URL ?night=1 直接进夜间（便于截图/分享）
+if(new URLSearchParams(location.search).has('night'))setEnv('night');
+
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>

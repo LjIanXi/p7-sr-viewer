@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>P7 SR · 数据驱动渲染层（SRFrame/v1）</title>
+<style>
+  /* --u：UI 缩放系数，按视口宽度自适应（1280 宽为 1.0）。
+     2K 车机若 dpr=1（CSS 视口 2560 宽）时字不会小到看不清；dpr=2 时视口仍是 1280，u 保持 1。 */
+  :root{--u:1}
+  body{margin:0;background:#000;color:#cfd8e3;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;overflow:hidden}
+  #app{position:relative;width:100vw;height:100vh}
+  canvas{display:block}
+  #hud{position:absolute;top:0;left:0;right:0;padding:calc(14px*var(--u)) calc(22px*var(--u));background:linear-gradient(#000c,transparent);pointer-events:none}
+  #hud h1{margin:0;font-size:calc(16px*var(--u));color:#fff;letter-spacing:calc(2px*var(--u));font-weight:300}
+  #hud .sub{margin-top:calc(3px*var(--u));font-size:calc(11px*var(--u));color:#6d7c8c;letter-spacing:calc(1px*var(--u))}
+  body.day #hud h1{color:#16202c;text-shadow:0 1px 2px #ffffffaa}
+  body.day #hud .sub{color:#3a4a5c}
+  body.day #hud{background:linear-gradient(#ffffff99,transparent)}
+  #ctrls{position:absolute;right:calc(20px*var(--u));bottom:calc(18px*var(--u));display:flex;flex-direction:column;gap:calc(7px*var(--u));z-index:70}
+  #ctrls button{background:#0e141c;color:#cfe0f0;border:1px solid #26384a;border-radius:calc(7px*var(--u));
+    padding:calc(8px*var(--u)) calc(12px*var(--u));font-size:calc(12px*var(--u));cursor:pointer;min-width:calc(136px*var(--u))}
+  #ctrls button:hover{background:#16222f;border-color:#8fa8c0}
+  #ctrls button.on{background:#1b2b38;border-color:#9fb6cc;color:#fff}
+  /* SR 状态面板（左下） */
+  #panel{position:absolute;left:calc(20px*var(--u));bottom:calc(18px*var(--u));background:#0a0d12e0;border:1px solid #1c2836;
+    padding:calc(11px*var(--u)) calc(14px*var(--u));border-radius:calc(9px*var(--u));
+    font-size:calc(12px*var(--u));line-height:1.7;font-family:ui-monospace,Consolas,monospace;color:#a9c8e6;
+    min-width:calc(322px*var(--u));pointer-events:none;z-index:60}
+  #panel b{color:#fff;font-weight:600}
+  #panel .k{color:#7b8fa6}
+  #panel .on{color:#6fe3a4}
+  #panel .warn{color:#ffb454}
+  body.day #panel{background:#eef3f8e6;border-color:#c4d1de;color:#2b3a4a}
+  body.day #panel b{color:#10202e}
+  body.day #panel .k{color:#68798c}
+  /* 性能面板（右上） */
+  /* 右侧按钮列宽 = 按钮 min-width 136 + 右边距 20；面板让到它左侧，避免窄高屏（如 1920×720）上二者相撞 */
+  #perf{position:absolute;top:calc(54px*var(--u));right:calc(172px*var(--u));z-index:60;background:#0b1018f0;border:1px solid #33465c;
+    border-radius:calc(9px*var(--u));padding:calc(11px*var(--u)) calc(13px*var(--u));
+    font-size:calc(12px*var(--u));line-height:1.6;font-family:ui-monospace,Consolas,monospace;color:#a9c8e6;
+    width:calc(322px*var(--u));max-width:calc(322px*var(--u));
+    overflow-wrap:anywhere;word-break:break-all;
+    pointer-events:none;box-shadow:0 6px 22px #0008}
+  #perf b{color:#fff;font-weight:600}
+  #perf .num{color:#6fe3a4;font-weight:600}
+  /* ---- 仪表部署设置面板 ---- */
+  #dpBtn{display:none}
+  body.hasNative #dpBtn{display:block}
+  #dpMask{position:fixed;inset:0;background:#000b;z-index:200;display:none;align-items:center;justify-content:center}
+  #dpMask.on{display:flex}
+  #dpBox{width:calc(680px*var(--u));max-width:92vw;max-height:88vh;display:flex;flex-direction:column;
+    background:#0b1219;border:1px solid #2c4058;border-radius:calc(12px*var(--u));
+    box-shadow:0 18px 60px #000c;color:#cfe0f0;font-size:calc(13px*var(--u))}
+  #dpBox .dh{display:flex;align-items:center;justify-content:space-between;
+    padding:calc(14px*var(--u)) calc(18px*var(--u));border-bottom:1px solid #1e2c3c;
+    font-size:calc(15px*var(--u));color:#fff;font-weight:500}
+  #dpBox .dh span{cursor:pointer;color:#7b8fa6;padding:0 calc(6px*var(--u));font-size:calc(20px*var(--u));line-height:1}
+  #dpBox .db{padding:calc(16px*var(--u)) calc(18px*var(--u));overflow:auto}
+  .drow{display:flex;align-items:center;gap:calc(10px*var(--u));margin-bottom:calc(10px*var(--u))}
+  .drow label{width:calc(96px*var(--u));flex:none;color:#7b8fa6;font-size:calc(12px*var(--u))}
+  .drow input,.drow select{flex:1;background:#0e141c;border:1px solid #26384a;border-radius:calc(6px*var(--u));
+    color:#dfe8f2;padding:calc(7px*var(--u)) calc(9px*var(--u));font-size:calc(13px*var(--u));font-family:ui-monospace,Consolas,monospace}
+  .drow .ro{flex:1;color:#6fe3a4;font-family:ui-monospace,Consolas,monospace;font-size:calc(13px*var(--u))}
+  .drow .mini{flex:none;padding:calc(6px*var(--u)) calc(10px*var(--u));border-radius:calc(6px*var(--u));
+    background:#16222f;border:1px solid #2c4058;color:#cfe0f0;font-size:calc(12px*var(--u));cursor:pointer}
+  .drow .mini:disabled{opacity:.45;cursor:default}
+  #dpStatus{margin:calc(14px*var(--u)) 0 calc(10px*var(--u));padding:calc(9px*var(--u)) calc(11px*var(--u));
+    background:#0e1620;border:1px solid #22344a;border-radius:calc(6px*var(--u));
+    font-size:calc(12px*var(--u));color:#9fb6cc;line-height:1.5}
+  #dpStatus.ok{color:#6fe3a4;border-color:#2c5a44}
+  #dpStatus.err{color:#ff8a8a;border-color:#5a2c2c}
+  #dpLog{height:calc(220px*var(--u));overflow:auto;background:#070b10;border:1px solid #1a2634;
+    border-radius:calc(6px*var(--u));padding:calc(9px*var(--u)) calc(11px*var(--u));
+    font-family:ui-monospace,Consolas,monospace;font-size:calc(11.5px*var(--u));line-height:1.65;color:#8fb8d8;white-space:pre-wrap}
+  .dbtns{display:flex;gap:calc(10px*var(--u));padding:calc(14px*var(--u)) calc(18px*var(--u));border-top:1px solid #1e2c3c}
+  .dbtns button{flex:1;padding:calc(10px*var(--u)) calc(12px*var(--u));border-radius:calc(7px*var(--u));
+    background:#16222f;border:1px solid #2c4058;color:#cfe0f0;font-size:calc(13px*var(--u));cursor:pointer}
+  .dbtns button:disabled{opacity:.45;cursor:default}
+  .dbtns button.primary{background:#12402c;border-color:#2c7a52;color:#b6f0cf}
+  .dbtns button.danger{background:#3a1c22;border-color:#7a3540;color:#ffc4cc}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <h1>SR · 数据驱动渲染层</h1>
+    <div class="sub">SRFrame/v1 · 后轴原点 · x 向前 / y 向左 · 保活 1.5s / 渐隐 2.2s</div>
+  </div>
+
+  <div id="panel"><div id="srBody">初始化…</div></div>
+  <div id="perf"><div id="perfBody">采集中…</div></div>
+
+  <div id="ctrls">
+    <button id="btnSrcMock" class="on">数据：模拟（离线）</button>
+    <button id="btnSrcLive">数据：等实车（7000）</button>
+    <button id="btnShow">视角：俯视陈列</button>
+    <button id="btnDrive" class="on">视角：跟车行驶</button>
+    <button id="btnSoft" class="on">环境：柔和日光</button>
+    <button id="btnNight">环境：夜间</button>
+    <button id="dpBtn">⚙ 仪表部署</button>
+  </div>
+
+  <div id="dpMask">
+    <div id="dpBox">
+      <div class="dh">仪表 SR 部署<span id="dpClose">×</span></div>
+      <div class="db">
+        <div class="drow"><label>车机地址</label><div class="ro" id="dpIp">—</div></div>
+        <div class="drow"><label>仪表 IP</label><input id="dpHost" spellcheck="false"></div>
+        <div class="drow"><label>FTP 端口</label><input id="dpPort" spellcheck="false"></div>
+        <div class="drow"><label>账号</label><input id="dpUser" spellcheck="false"></div>
+        <div class="drow"><label>密码</label><input id="dpPass" type="password" spellcheck="false" placeholder="留空">
+        </div>
+        <div class="drow"><label>数据通道</label><select id="dpMode">
+          <option value="0">自动（PASV/PORT、账号逐一试写探测）</option>
+          <option value="1">强制 PASV（仪表助手实测）</option>
+          <option value="2">强制 PORT（P7Show SR 文档实测）</option>
+        </select></div>
+        <div class="drow"><label>数据端口</label><input id="dpRecvPort" spellcheck="false" placeholder="7000">
+        </div>
+        <div class="drow"><label>本地 shell</label><div class="ro" id="dpAdbState">未尝试</div>
+          <button class="mini" id="dpAdbBtn">申请授权</button></div>
+        <div id="dpStatus">状态：未检测</div>
+        <div id="dpLog">就绪。部署 = 投送 7 个脚本到 /data/sr + 装自启（优先 rc.local，兜底 p7boot.sh）；
+还原 = 停进程 + 移除自启 + 删脚本。
+与「P7 仪表助手」共存：它卸载时 rm -rf /data/p7assist 不会波及 /data/sr。</div>
+      </div>
+      <div class="dbtns">
+        <button id="dpCheck">检测状态</button>
+        <button id="dpDeploy" class="primary">一键部署</button>
+        <button id="dpRestore" class="danger">一键还原</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/package/build/three.module.js",
+  "three/addons/": "./vendor/package/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+/* ============================================================
+   0. 基础场景
+   ============================================================ */
+const app=document.getElementById('app');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x000000);
+scene.fog=new THREE.FogExp2(0x000000,0.006);
+
+const camera=new THREE.PerspectiveCamera(30,innerWidth/innerHeight,0.1,500);
+camera.position.set(0,4.8,-13.6);camera.lookAt(0,1.0,15);
+// ---- 2K 适配 ----
+// 渲染像素预算：上限 2560×1440。dpr=2 的 2K 屏若不设限会渲染到 5120×2880（4 倍开销）。
+// 可用 ?dpr=1.5 之类强制指定，便于现场按机器实际表现微调。
+const MAX_RENDER_PX=2560*1440;
+function pickPixelRatio(){
+  const forced=parseFloat(new URLSearchParams(location.search).get('dpr')||'');
+  if(forced>0)return forced;
+  const css=Math.max(1,innerWidth*innerHeight);
+  return Math.max(1,Math.min(devicePixelRatio,Math.sqrt(MAX_RENDER_PX/css)));
+}
+// UI 缩放：以 1280 CSS 宽为 1.0。2K 屏 dpr=1 时视口 2560 → 放大 2 倍，避免字太小；
+// dpr=2 时视口仍是 1280 → 保持 1.0，不会重复放大。
+function applyUiScale(){
+  const k=Math.min(2.4,Math.max(1,innerWidth/1280));
+  document.documentElement.style.setProperty('--u',k.toFixed(3));
+}
+applyUiScale();
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(pickPixelRatio());
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
+app.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.target.set(0,1.0,15);controls.enableDamping=true;
+
+/* ============================================================
+   1. 光照
+   ============================================================ */
+const key=new THREE.DirectionalLight(0xffffff,2.3);
+key.position.set(-14,26,2);
+key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);
+key.shadow.camera.left=-28;key.shadow.camera.right=28;
+key.shadow.camera.top=32;key.shadow.camera.bottom=-32;
+key.shadow.camera.near=1;key.shadow.camera.far=140;
+key.shadow.camera.updateProjectionMatrix();
+key.shadow.bias=-0.0005;key.shadow.normalBias=0.02;
+key.target.position.set(0,0,18);scene.add(key.target);scene.add(key);
+const rim=new THREE.DirectionalLight(0xbfd4ff,0.7);rim.position.set(14,9,-10);scene.add(rim);
+const fill=new THREE.DirectionalLight(0xffffff,0.35);fill.position.set(8,6,26);scene.add(fill);
+const amb=new THREE.AmbientLight(0x8899aa,0.4);scene.add(amb);
+
+/* ============================================================
+   2. 材质与几何工具
+   ============================================================ */
+const paintMat=new THREE.MeshStandardMaterial({color:0xe9edf2,metalness:0.0,roughness:0.62});
+const egoMat  =new THREE.MeshStandardMaterial({color:0x2c333d,metalness:0.15,roughness:0.55});
+const pantMat =new THREE.MeshStandardMaterial({color:0xc5cfda,metalness:0.0,roughness:0.68});
+const glassMat=new THREE.MeshStandardMaterial({color:0x121922,metalness:0.0,roughness:0.22});
+const tireMat =new THREE.MeshStandardMaterial({color:0x1b2129,roughness:0.88});
+
+// SR 层专用材质：与主场景隔离，渐隐只作用于这一组（不影响自车）
+const srPaint =new THREE.MeshStandardMaterial({color:0xe9edf2,metalness:0,roughness:0.62,transparent:true,opacity:1});
+const srGlass =new THREE.MeshStandardMaterial({color:0x121922,metalness:0,roughness:0.22,transparent:true,opacity:1});
+const srTire  =new THREE.MeshStandardMaterial({color:0x1b2129,roughness:0.88,transparent:true,opacity:1});
+const srPant  =new THREE.MeshStandardMaterial({color:0xc5cfda,metalness:0,roughness:0.68,transparent:true,opacity:1});
+// SR 车下阴影（共享材质，随层统一淡出）
+const srShadowMat=new THREE.MeshBasicMaterial({transparent:true,opacity:0.55,depthWrite:false});
+
+// 渐隐登记表：m 材质，o 基准透明度
+const srFadeMats=[];
+function regFade(m,base){srFadeMats.push({m:m,o:base});return m;}
+// SR 目标侧窗材质：共享一份，避免每次按类型重建都 new 一个（会累积）
+const srWinMat=regFade(new THREE.MeshStandardMaterial(
+  {color:0x1b2330,metalness:0,roughness:0.3,side:THREE.DoubleSide,transparent:true,opacity:1}),1);
+
+const defMats={paint:paintMat,glass:glassMat,tire:tireMat,pant:pantMat,shadow:null};
+function M4(M){return M||defMats;}
+let curParent=scene;   // maker 挂载目标（SR 槽位时临时切换）
+
+function box(g,w,h,d,x,y,z,mat,shadow){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);
+  if(shadow){m.castShadow=true;m.receiveShadow=true;}
+  g.add(m);return m;
+}
+function rbox(g,w,h,d,x,y,z,mat,shadow,radius){
+  const r=radius||Math.min(w,h,d)*0.18;
+  const m=new THREE.Mesh(new RoundedBoxGeometry(w,h,d,3,r),mat);m.position.set(x,y,z);
+  if(shadow){m.castShadow=true;m.receiveShadow=true;}
+  g.add(m);return m;
+}
+// 两点之间的细圆杆：车架斜管、前叉、车把都用它（避免手算欧拉角）
+function rod(g,r,p0,p1,mat,seg){
+  const a=new THREE.Vector3().fromArray(p0),b=new THREE.Vector3().fromArray(p1);
+  const d=new THREE.Vector3().subVectors(b,a),len=d.length();
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,seg||8),mat);
+  m.position.copy(a).addScaledVector(d,0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.clone().normalize());
+  m.castShadow=true;g.add(m);return m;
+}
+function wheel(g,r,w,x,y,z,seg,mat){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,w,seg||16),mat||tireMat);
+  m.rotation.z=Math.PI/2;m.position.set(x,y,z);
+  m.castShadow=true;m.receiveShadow=true;g.add(m);return m;
+}
+
+const blobTex=(()=>{
+  const c=document.createElement('canvas');c.width=c.height=128;
+  const x=c.getContext('2d');
+  const gd=x.createRadialGradient(64,64,4,64,64,64);
+  gd.addColorStop(0,'rgba(0,0,0,0.85)');
+  gd.addColorStop(0.55,'rgba(0,0,0,0.45)');
+  gd.addColorStop(1,'rgba(0,0,0,0)');
+  x.fillStyle=gd;x.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+})();
+srShadowMat.map=blobTex;
+const contactMeshes=[];
+function contactShadow(g,w,d,nightOpacity,sharedMat){
+  const mat=sharedMat||new THREE.MeshBasicMaterial({map:blobTex,transparent:true,opacity:(nightOpacity===undefined?0.6:nightOpacity),depthWrite:false});
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),mat);
+  m.rotation.x=-Math.PI/2;m.position.y=0.012;
+  if(!sharedMat){
+    m.userData.night=nightOpacity===undefined?0.6:nightOpacity;
+    m.userData.soft=m.userData.night*0.34;
+    contactMeshes.push(m);
+  }
+  g.add(m);return m;
+}
+
+/* ============================================================
+   3. 程序化车模（M 传入材质集，curParent 决定挂载点）
+   ============================================================ */
+const SEDAN={L:2.26,WB:1.40,ARCH:0.48,YB:0.24,DEPTH:1.60,BEV:0.07,CAB_DEPTH:1.42,CAB_BEV:0.03};
+const cabHalf=SEDAN.CAB_DEPTH/2+SEDAN.CAB_BEV;
+function extrudeSide(shape,depth,bev){
+  const geo=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:true,
+    bevelThickness:bev,bevelSize:bev,bevelSegments:4,curveSegments:24,steps:1});
+  geo.rotateY(Math.PI/2);
+  geo.computeBoundingBox();
+  const bb=geo.boundingBox;
+  geo.translate(-(bb.min.x+bb.max.x)/2,0,0);
+  geo.computeVertexNormals();
+  return geo;
+}
+const sedanBodyGeo=(()=>{
+  const {L,WB,ARCH,YB}=SEDAN;
+  const s=new THREE.Shape();
+  s.moveTo(-L,YB);
+  s.quadraticCurveTo(-L-0.05,0.44,-L+0.04,0.60);
+  s.quadraticCurveTo(-1.90,0.74,-1.45,0.80);
+  s.lineTo(0.95,0.82);
+  s.quadraticCurveTo(1.40,0.82,1.70,0.76);
+  s.quadraticCurveTo(2.02,0.72,2.14,0.66);
+  s.quadraticCurveTo(2.30,0.60,2.26,0.42);
+  s.quadraticCurveTo(2.24,YB+0.01,2.04,YB);
+  s.lineTo(WB+ARCH,YB);
+  s.absarc(WB,YB,ARCH,0,Math.PI,false);
+  s.lineTo(-WB+ARCH,YB);
+  s.absarc(-WB,YB,ARCH,0,Math.PI,false);
+  s.lineTo(-L,YB);
+  return extrudeSide(s,SEDAN.DEPTH,SEDAN.BEV);
+})();
+const sedanCabinGeo=(()=>{
+  const s=new THREE.Shape();
+  s.moveTo(-1.58,0.72);
+  s.quadraticCurveTo(-1.30,0.78,-0.58,1.16);
+  s.quadraticCurveTo(-0.34,1.23,-0.02,1.22);
+  s.lineTo(0.36,1.21);
+  s.quadraticCurveTo(0.72,1.14,1.06,0.78);
+  s.lineTo(1.10,0.72);
+  s.lineTo(-1.58,0.72);
+  return extrudeSide(s,SEDAN.CAB_DEPTH,SEDAN.CAB_BEV);
+})();
+const sideWinGeo=(()=>{
+  const s=new THREE.Shape();
+  s.moveTo(0.90,0.860);
+  s.quadraticCurveTo(0.80,1.010,0.52,1.100);
+  s.lineTo(-0.24,1.135);
+  s.quadraticCurveTo(-0.60,1.095,-0.90,0.945);
+  s.lineTo(-1.02,0.860);
+  s.lineTo(0.90,0.860);
+  const geo=new THREE.ExtrudeGeometry(s,{depth:0.02,bevelEnabled:false,curveSegments:14});
+  geo.rotateY(Math.PI/2);
+  return geo;
+})();
+const winMat=new THREE.MeshStandardMaterial({color:0x1b2330,metalness:0.0,roughness:0.3,side:THREE.DoubleSide});
+const egoWinMat=new THREE.MeshStandardMaterial({color:0x0a0f15,metalness:0.0,roughness:0.3,side:THREE.DoubleSide});
+function glassBand(p0,c,p1,thick,width){
+  const curve=new THREE.QuadraticBezierCurve(
+    new THREE.Vector2(p0[0],p0[1]),new THREE.Vector2(c[0],c[1]),new THREE.Vector2(p1[0],p1[1]));
+  const N=20,off=0.034;
+  const A=[],B=[];
+  for(let i=0;i<=N;i++){
+    const t=i/N,qt=curve.getPoint(t),tg=curve.getTangent(t);
+    const nx=tg.y,ny=-tg.x;
+    A.push([qt.x+nx*(off+thick),qt.y+ny*(off+thick)]);
+    B.push([qt.x+nx*off,qt.y+ny*off]);
+  }
+  const s=new THREE.Shape();
+  s.moveTo(A[0][0],A[0][1]);
+  for(let i=1;i<=N;i++)s.lineTo(A[i][0],A[i][1]);
+  for(let i=N;i>=0;i--)s.lineTo(B[i][0],B[i][1]);
+  s.closePath();
+  const geo=new THREE.ExtrudeGeometry(s,{depth:width,bevelEnabled:false,curveSegments:1});
+  geo.rotateY(Math.PI/2);
+  geo.computeBoundingBox();
+  const bb=geo.boundingBox;
+  geo.translate(-(bb.min.x+bb.max.x)/2,0,0);
+  return geo;
+}
+const rearGlassGeo=glassBand([-0.64,1.10],[-1.30,0.78],[-1.58,0.72],0.018,1.26);
+const frontGlassGeo=glassBand([1.06,0.78],[0.72,1.14],[0.44,1.15],0.018,1.26);
+
+function makeSedan(x,z,isEgo,M){
+  const A=M4(M);
+  const g=new THREE.Group();
+  const p=isEgo?egoMat:A.paint;
+  const wm=isEgo?egoWinMat:(M?srWinMat:winMat);
+  const body=new THREE.Mesh(sedanBodyGeo,p);body.castShadow=true;body.receiveShadow=true;g.add(body);
+  const cabin=new THREE.Mesh(sedanCabinGeo,p);cabin.castShadow=true;cabin.receiveShadow=true;g.add(cabin);
+  for(const sx of [-1,1]){
+    const win=new THREE.Mesh(sideWinGeo,wm);
+    win.position.x=sx*(cabHalf+0.01);
+    g.add(win);
+  }
+  g.add(new THREE.Mesh(frontGlassGeo,wm));
+  g.add(new THREE.Mesh(rearGlassGeo,wm));
+  for(const sx of [-1,1])for(const sz of [-1,1])wheel(g,0.32,0.20,sx*0.76,0.32,sz*SEDAN.WB,20,A.tire);
+  contactShadow(g,2.0,4.8,0.6,A.shadow);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);
+  if(isEgo)addEgoTail(g);
+  return g;
+}
+function archBodyGeo(o){
+  const {L,dep,bev,yb,yt,R=0.18,arches=[]}=o;
+  const s=new THREE.Shape();
+  const list=arches.slice().sort((a,b)=>a.x-b.x);
+  s.moveTo(-L+R,yb);
+  for(const a of list){
+    s.lineTo(a.x-a.r,yb);
+    s.absarc(a.x,yb,a.r,Math.PI,0,true);
+  }
+  s.lineTo(L-R,yb);
+  s.quadraticCurveTo(L,yb,L,yb+R);
+  s.lineTo(L,yt-R);
+  s.quadraticCurveTo(L,yt,L-R,yt);
+  s.lineTo(-L+R,yt);
+  s.quadraticCurveTo(-L,yt,-L,yt-R);
+  s.lineTo(-L,yb+R);
+  s.quadraticCurveTo(-L,yb,-L+R,yb);
+  return extrudeSide(s,dep,bev);
+}
+const VAN={L:2.5,DEP:1.83,BEV:0.06,YB:0.30,YT:1.86,AR:0.52,WZ:1.60};
+const vanGeo=archBodyGeo({L:VAN.L,dep:VAN.DEP,bev:VAN.BEV,yb:VAN.YB,yt:VAN.YT,R:0.20,
+  arches:[{x:-VAN.WZ,r:VAN.AR},{x:VAN.WZ,r:VAN.AR}]});
+function makeVan(x,z,M){
+  const A=M4(M);
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(vanGeo,A.paint);body.castShadow=true;body.receiveShadow=true;g.add(body);
+  box(g,1.36,0.6,0.05, 0,1.44,-2.56, A.glass);
+  for(const sx of [-1,1]){
+    box(g,0.05,0.46,1.5, sx*0.965,1.42,-1.55, A.glass);
+    box(g,0.05,0.46,1.9, sx*0.965,1.42,0.35, A.glass);
+  }
+  for(const sx of [-1,1])for(const sz of [-1,1])wheel(g,0.36,0.20,sx*0.865,0.36,sz*VAN.WZ,20,A.tire);
+  contactShadow(g,2.1,5.2,0.6,A.shadow);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
+}
+const TRUCK={CW:2.18,WW:2.28,BEV:0.06,YB:0.30,AR:0.60};
+const cabGeo=archBodyGeo({L:1.10,dep:TRUCK.CW,bev:TRUCK.BEV,yb:TRUCK.YB,yt:2.45,R:0.16,
+  arches:[{x:0.30,r:TRUCK.AR}]});
+const boxGeo=archBodyGeo({L:2.70,dep:TRUCK.WW,bev:TRUCK.BEV,yb:TRUCK.YB,yt:2.85,R:0.16,
+  arches:[{x:-0.32,r:TRUCK.AR},{x:-1.45,r:TRUCK.AR}]});
+function makeTruck(x,z,M){
+  const A=M4(M);
+  const g=new THREE.Group();
+  const cab=new THREE.Mesh(cabGeo,A.paint);cab.position.z=-2.9;cab.castShadow=true;cab.receiveShadow=true;g.add(cab);
+  const cargo=new THREE.Mesh(boxGeo,A.paint);cargo.position.z=1.0;cargo.castShadow=true;cargo.receiveShadow=true;g.add(cargo);
+  box(g,1.55,0.82,0.05, 0,1.78,-4.06, A.glass);
+  for(const sx of [-1,1])box(g,0.05,0.72,1.32, sx*1.135,1.78,-2.9, A.glass);
+  for(const sx of [-1,1]){
+    wheel(g,0.40,0.24,sx*1.02,0.40,-3.2,20,A.tire);
+    wheel(g,0.40,0.24,sx*1.02,0.40,1.32,20,A.tire);
+    wheel(g,0.40,0.24,sx*1.02,0.40,2.45,20,A.tire);
+  }
+  contactShadow(g,2.6,7.9,0.62,A.shadow);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
+}
+const busGeo=archBodyGeo({L:5.0,dep:2.38,bev:0.06,yb:0.30,yt:2.95,R:0.22,
+  arches:[{x:-3.3,r:0.68},{x:3.3,r:0.68}]});
+function makeBus(x,z,M){
+  const A=M4(M);
+  const g=new THREE.Group();
+  const body=new THREE.Mesh(busGeo,A.paint);body.castShadow=true;body.receiveShadow=true;g.add(body);
+  for(const sx of [-1,1])box(g,0.05,0.9,8.3, sx*1.235,2.02,0, A.glass);
+  box(g,1.74,1.0,0.05, 0,1.98,-5.06, A.glass);
+  box(g,1.74,0.75,0.05, 0,2.05,5.06, A.glass);
+  for(const sx of [-1,1])for(const sz of [-1,1])wheel(g,0.44,0.28,sx*1.10,0.44,sz*3.3,20,A.tire);
+  contactShadow(g,2.7,10.2,0.62,A.shadow);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
+}
+function makeMotorcycle(x,z,M){
+  const A=M4(M);
+  const g=new THREE.Group();
+  rbox(g,0.5,0.45,1.8, 0,0.72,0, A.paint,true,0.14);
+  rbox(g,0.42,0.5,0.35, 0,0.95,-0.85, A.paint,true,0.1);
+  box(g,0.7,0.06,0.06, 0,1.15,-0.8, A.tire);
+  box(g,0.42,0.12,0.7, 0,0.98,0.15, A.tire);
+  wheel(g,0.36,0.16,0,0.36,-0.75,16,A.tire);wheel(g,0.36,0.16,0,0.36,0.75,16,A.tire);
+  contactShadow(g,1.1,2.4,0.5,A.shadow);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
+}
+function makePedestrian(x,z,M){
+  const A=M4(M);
+  const g=new THREE.Group();
+  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(0.22,0.55,4,8),A.paint);torso.position.y=1.05;torso.castShadow=true;g.add(torso);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.15,12,10),A.paint);head.position.y=1.62;head.castShadow=true;g.add(head);
+  for(const sx of [-1,1]){
+    const leg=new THREE.Mesh(new THREE.CapsuleGeometry(0.085,0.5,4,6),A.pant);leg.position.set(sx*0.11,0.35,0);leg.castShadow=true;g.add(leg);
+    const arm=new THREE.Mesh(new THREE.CapsuleGeometry(0.07,0.45,4,6),A.paint);arm.position.set(sx*0.3,1.05,0);arm.castShadow=true;g.add(arm);
+  }
+  contactShadow(g,0.9,0.9,0.45,A.shadow);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
+}
+// 自行车：文档 type 5，尺寸 1.780 × 0.524 m（车头朝 -z）
+function makeBicycle(x,z,M){
+  const A=M4(M);
+  const g=new THREE.Group();
+  const R=0.34,WZ=0.52;                                  // 轮半径 / 前后轮轴距一半
+  wheel(g,R,0.05,0,R,-WZ,18,A.tire);                     // 前轮
+  wheel(g,R,0.05,0,R, WZ,18,A.tire);                     // 后轮
+  // 车架：后下叉 + 后上叉 + 立管 + 下管 + 上管 + 前叉
+  rod(g,0.022,[0,0.30, 0.12],[0,R, WZ],A.paint);         // 后下叉
+  rod(g,0.022,[0,0.88,-0.06],[0,R, WZ],A.paint);         // 后上叉
+  rod(g,0.028,[0,0.30, 0.12],[0,0.90,-0.06],A.paint);    // 立管
+  rod(g,0.028,[0,0.30, 0.12],[0,0.74,-0.40],A.paint);    // 下管
+  rod(g,0.026,[0,0.88,-0.06],[0,0.80,-0.40],A.paint);    // 上管
+  rod(g,0.024,[0,0.80,-0.40],[0,R,-WZ],A.paint);         // 前叉
+  rod(g,0.020,[0,0.80,-0.40],[0,0.94,-0.44],A.paint);    // 车头立管
+  rod(g,0.018,[-0.22,0.95,-0.44],[0.22,0.95,-0.44],A.paint,10); // 车把
+  rbox(g,0.13,0.05,0.26, 0,0.93,-0.06, A.tire,true,0.02);       // 车座
+  wheel(g,0.10,0.03,0,0.30,0.12,10,A.tire);                     // 牙盘
+  // 骑行者：前倾躯干 + 头 + 大腿小腿 + 手臂
+  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(0.125,0.36,4,8),A.paint);
+  torso.position.set(0,1.14,-0.20);torso.rotation.x=-0.46;torso.castShadow=true;g.add(torso);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.115,12,10),A.paint);
+  head.position.set(0,1.44,-0.36);head.castShadow=true;g.add(head);
+  for(const sx of [-1,1]){
+    rod(g,0.058,[sx*0.10,0.92,-0.12],[sx*0.10,0.60,-0.30],A.pant);   // 大腿
+    rod(g,0.048,[sx*0.10,0.60,-0.30],[sx*0.09,0.34, 0.04],A.pant);   // 小腿
+    rod(g,0.048,[sx*0.11,1.28,-0.26],[sx*0.18,0.96,-0.42],A.paint);  // 手臂
+  }
+  contactShadow(g,0.72,1.95,0.42,A.shadow);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
+}
+// 三轮车：文档 type 7，尺寸 2.530 × 1.143 m（前单轮 + 后双轮 + 敞开货斗）
+function makeTricycle(x,z,M){
+  const A=M4(M);
+  const g=new THREE.Group();
+  const R=0.30,BX=0.50;                                  // 轮半径 / 后轮半轮距（总宽 1.10 ≈ 文档 1.143）
+  wheel(g,R,0.10,0,R,-1.00,20,A.tire);                              // 前轮（单）
+  for(const sx of [-1,1])wheel(g,R,0.10,sx*BX,R,0.84,20,A.tire);    // 后轮（双，外露）
+  // 车架：前叉 + 主梁 + 后桥
+  rod(g,0.024,[0,0.66,-0.84],[0,R,-1.00],A.paint);                  // 前叉
+  rod(g,0.030,[0,0.44,-0.86],[0,0.44,0.84],A.paint);                // 主梁
+  rod(g,0.026,[-BX,0.44,0.84],[BX,0.44,0.84],A.paint,10);           // 后桥
+  rod(g,0.020,[0,0.66,-0.84],[0,0.94,-0.72],A.paint);               // 车头立管（上端接车把）
+  rod(g,0.018,[-0.26,0.94,-0.72],[0.26,0.94,-0.72],A.paint,10);     // 车把
+  rbox(g,0.42,0.12,0.42, 0,0.56,-0.56, A.paint,true,0.06);          // 座垫
+  rbox(g,0.42,0.40,0.10, 0,0.80,-0.38, A.paint,true,0.05);          // 靠背（在骑行者身后，+z 方向）
+  // 敞开货斗：底板 + 四周矮板（不做盖板，一眼能看出是货斗而不是厢式车）
+  rbox(g,0.92,0.10,1.26, 0,0.56,0.42, A.paint,true,0.05);           // 底板
+  for(const sx of [-1,1])rbox(g,0.06,0.40,1.26, sx*0.43,0.80,0.42, A.paint,true,0.03); // 侧板
+  rbox(g,0.92,0.40,0.06, 0,0.80,1.02, A.paint,true,0.03);            // 尾板
+  rbox(g,0.92,0.40,0.06, 0,0.80,-0.24, A.paint,true,0.03);           // 前隔板
+  // 骑行者（坐姿）
+  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(0.13,0.28,4,8),A.paint);
+  torso.position.set(0,1.02,-0.58);torso.rotation.x=-0.18;torso.castShadow=true;g.add(torso);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.115,12,10),A.paint);
+  head.position.set(0,1.30,-0.56);head.castShadow=true;g.add(head);
+  for(const sx of [-1,1]){
+    rod(g,0.056,[sx*0.11,0.62,-0.56],[sx*0.11,0.42,-0.32],A.pant);   // 大腿
+    rod(g,0.046,[sx*0.11,0.42,-0.32],[sx*0.10,0.22,-0.50],A.pant);   // 小腿
+    rod(g,0.046,[sx*0.12,1.10,-0.60],[sx*0.20,0.96,-0.72],A.paint);  // 手臂
+  }
+  contactShadow(g,1.32,2.72,0.5,A.shadow);
+  g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
+}
+function addEgoTail(g){
+  const tail=new THREE.Mesh(new THREE.BoxGeometry(1.10,0.07,0.05),new THREE.MeshBasicMaterial({color:0xff1a2e}));
+  tail.position.set(0,0.58,2.31);g.add(tail);
+}
+
+/* ============================================================
+   4. 地面与天空（两套：柔和日光 / 夜间）
+   ============================================================ */
+const skyTex=(()=>{
+  const c=document.createElement('canvas');c.width=8;c.height=256;
+  const x=c.getContext('2d');
+  const gd=x.createLinearGradient(0,0,0,256);
+  gd.addColorStop(0,'#9bb2c8');gd.addColorStop(0.55,'#b8c8d6');gd.addColorStop(1,'#d0d9e0');
+  x.fillStyle=gd;x.fillRect(0,0,8,256);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+})();
+const nightSkyTex=(()=>{
+  const c=document.createElement('canvas');c.width=8;c.height=256;
+  const x=c.getContext('2d');
+  const gd=x.createLinearGradient(0,0,0,256);
+  gd.addColorStop(0,'#08122c');gd.addColorStop(0.45,'#10254f');gd.addColorStop(1,'#1c3f78');
+  x.fillStyle=gd;x.fillRect(0,0,8,256);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+})();
+const nightGroundMat=new THREE.MeshStandardMaterial({color:0x152a55,roughness:1.0,metalness:0.0});
+const softGroundMat =new THREE.MeshStandardMaterial({color:0x8d99a5,roughness:1.0,metalness:0.0});
+const groundNight=new THREE.Mesh(new THREE.PlaneGeometry(1400,1400),nightGroundMat);
+groundNight.rotation.x=-Math.PI/2;groundNight.receiveShadow=true;scene.add(groundNight);
+const groundSoft=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),softGroundMat);
+groundSoft.rotation.x=-Math.PI/2;groundSoft.receiveShadow=true;scene.add(groundSoft);
+
+/* ============================================================
+   5. SR 数据层（SRFrame/v1）
+   ------------------------------------------------------------
+   坐标系（与 P7Show 文档 6.1 一致）：
+     原点 = 自车后轴中心 + 落地平面
+     x 纵向向前 → worldZ 正      （帧内单位 mm）
+     y 横向向左 → worldX 正      （帧内单位 mm）
+     angle 为度，0 = 车头朝前
+   ============================================================ */
+const SR={
+  SCHEMA:'SRFrame/v1',
+  H:0.028,                 // SR 图层离地（m）
+  HOLD_MS:1500,            // 保活窗口：此期间完全不降透明
+  FADE_MS:2200,            // 整层隐藏
+  OBJ_FAR:95, OBJ_NEAR:-14,
+  LANE_X0:-10, LANE_STEP:1.0, LANE_N:56,   // -10 m ~ +45 m，56 个采样点
+  // 车道高阶系数增益：0 = 只用 c0（直线带，默认，与历来观感一致）。
+  // 仪表 get_host_elane_order_param_1/2/3 的物理量纲未标定（原厂还要乘材质系数），
+  // 所以不猜默认值；现场用 __SR.setLaneGain(x) 或 ?gain= 试出合适值后再改这里。
+  LANE_GAIN:0,
+  MOCK_HZ:20,
+  LANE_IDS:['ll','l','r','rr'],
+  LANE_HW:{ll:0.115,l:0.10,r:0.10,rr:0.115},
+  LANE_HEX:{ll:0xf2f9ff,l:0xcfe0f6,r:0xcfe0f6,rr:0xf2f9ff},
+  LANE_ALPHA:{ll:0.97,l:0.90,r:0.90,rr:0.97},
+  OBJ_SLOTS:[7,8,9,10,11],
+  CONE_SLOTS:[1,2,3,4,5]
+};
+
+const srRoot=new THREE.Group();
+srRoot.name='srRoot';
+scene.add(srRoot);
+
+// --- 5.1 目标槽位池 ---
+const objPool={};
+for(const s of SR.OBJ_SLOTS){
+  const g=new THREE.Group();g.visible=false;srRoot.add(g);
+  objPool[s]={g:g,type:null,gear:null};
+}
+const srMats={paint:srPaint,glass:srGlass,tire:srTire,pant:srPant,shadow:srShadowMat};
+// 类型 → 造型（按文档 6.3 类型表：0 未知按轿车 / 1 行人 / 2 轿车 / 3 大巴 / 4 货车 / 5 自行车 / 6 摩托 / 7 三轮车）
+function buildTarget(slot,type){
+  const g=objPool[slot].g;
+  while(g.children.length)g.remove(g.children[0]);
+  curParent=g;
+  let made;
+  switch(type){
+    case 1: made=makePedestrian(0,0,srMats);break;
+    case 3: made=makeBus(0,0,srMats);break;
+    case 4: made=makeTruck(0,0,srMats);break;
+    case 5: made=makeBicycle(0,0,srMats);break;
+    case 6: made=makeMotorcycle(0,0,srMats);break;
+    case 7: made=makeTricycle(0,0,srMats);break;
+    default: made=makeSedan(0,0,false,srMats);break;
+  }
+  curParent=scene;
+  objPool[slot].type=type;objPool[slot].gear=made;
+  return made;
+}
+
+// --- 5.2 车道线（4 条，按 c0 横向偏移，带状 BufferGeometry）---
+const laneMesh={};
+for(const id of SR.LANE_IDS){
+  const pos=new Float32Array(SR.LANE_N*2*3);
+  const idx=[];
+  for(let i=0;i<SR.LANE_N-1;i++){
+    const a=i*2,b=i*2+1,c=(i+1)*2,d=(i+1)*2+1;
+    idx.push(a,b,c, b,d,c);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  geo.setIndex(idx);
+  geo.computeBoundingSphere();
+  const mat=regFade(new THREE.MeshBasicMaterial({
+    color:SR.LANE_HEX[id],transparent:true,opacity:SR.LANE_ALPHA[id],
+    depthWrite:false,side:THREE.DoubleSide,fog:true}),SR.LANE_ALPHA[id]);
+  const mesh=new THREE.Mesh(geo,mat);
+  mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=6;
+  srRoot.add(mesh);
+  laneMesh[id]={mesh:mesh,geo:geo,mat:mat,hw:SR.LANE_HW[id]};
+}
+function updateLane(id,c0,status,order){
+  const L=laneMesh[id];if(!L)return;
+  if(!status){L.mesh.visible=false;return;}
+  // c0 是每线独立的横向偏移；c1/c2/c3 是四条线共用的高阶系数（LO 行），
+  // 只有 LANE_GAIN 非 0 时才参与，公式 x(s) = c0 + c1·s + c2·s² + c3·s³（s 只取前方 ≥0 段）。
+  const g=SR.LANE_GAIN||0;
+  const k1=g?(order&&order[0]||0)*g:0, k2=g?(order&&order[1]||0)*g:0, k3=g?(order&&order[2]||0)*g:0;
+  const p=L.geo.attributes.position;
+  for(let i=0;i<SR.LANE_N;i++){
+    const zM=SR.LANE_X0+i*SR.LANE_STEP;
+    const s=zM>0?zM:0;
+    const off=c0 + k1*s + k2*s*s + k3*s*s*s;
+    p.setXYZ(i*2, off-L.hw, SR.H, zM);
+    p.setXYZ(i*2+1, off+L.hw, SR.H, zM);
+  }
+  p.needsUpdate=true;
+  L.geo.computeBoundingSphere();
+  L.mesh.visible=true;
+}
+function updateLanes(lines,order){
+  const map={};
+  for(const l of (lines||[]))map[l.id]=l;
+  for(const id of SR.LANE_IDS){
+    const l=map[id];
+    if(!l){laneMesh[id].mesh.visible=false;continue;}
+    const c0=(l.coeff&&isFinite(l.coeff[0]))?(l.coeff[0]/1000):0;   // 帧内 c0 为 mm
+    updateLane(id,c0,(l.status|0)>0,order);
+  }
+}
+
+// --- 5.3 锥桶槽位（8295 平台 C1..C5 恒 0，默认隐藏）---
+const conePool={};
+for(const s of SR.CONE_SLOTS){
+  const g=new THREE.Group();g.visible=false;srRoot.add(g);
+  const c=new THREE.Mesh(new THREE.ConeGeometry(0.28,0.7,12),
+    regFade(new THREE.MeshStandardMaterial({color:0xff6a3a,roughness:0.7,transparent:true,opacity:1}),1));
+  c.position.y=0.35;c.castShadow=true;g.add(c);
+  const b=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.2,0.12,12),
+    regFade(new THREE.MeshStandardMaterial({color:0xf2f2f2,roughness:0.7,transparent:true,opacity:1}),1));
+  b.position.y=0.38;b.castShadow=true;g.add(b);
+  conePool[s]=g;
+}
+function updateCones(list){
+  const seen={};
+  for(const c of (list||[])){
+    const g=conePool[c.slot];if(!g)continue;
+    const xM=(c.x||0)/1000,yM=(c.y||0)/1000;
+    if(!isFinite(xM)||!isFinite(yM))continue;
+    if(xM===0&&yM===0)continue;
+    if(xM<SR.OBJ_NEAR||xM>SR.OBJ_FAR)continue;
+    g.position.set(yM,SR.H,xM);g.visible=true;seen[c.slot]=1;
+  }
+  for(const s of SR.CONE_SLOTS)if(!seen[s])conePool[s].visible=false;
+}
+
+// --- 5.4 目标物更新（哨兵/范围过滤 → 槽位摆放）---
+function updateObjects(list){
+  const seen={};
+  for(const o of (list||[])){
+    const pool=objPool[o.slot];if(!pool)continue;
+    const xM=(o.x||0)/1000, yM=(o.y||0)/1000;
+    if(!isFinite(xM)||!isFinite(yM))continue;
+    if(xM<=-59.5||yM<=-7.95)continue;              // 哨兵：-60 / -8
+    if(xM===0&&yM===0)continue;
+    if(xM<SR.OBJ_NEAR||xM>SR.OBJ_FAR)continue;     // 超出可见范围
+    if(pool.type!==o.type)buildTarget(o.slot,o.type|0);
+    pool.g.position.set(yM,0,xM);
+    pool.g.rotation.y=(o.angle?o.angle*Math.PI/180:0);
+    pool.g.visible=true;seen[o.slot]=1;
+  }
+  for(const s of SR.OBJ_SLOTS)if(!seen[s])objPool[s].g.visible=false;
+}
+
+// --- 5.5 自车（后轴中心落在原点：车体需前移 WB）---
+makeSedan(0,SEDAN.WB,true);
+
+// --- 5.6 保活 / 渐隐 ---
+let lastFrameAt=0,frameCount=0,lastFrame=null,curFade=1;
+function computeFade(now){
+  if(!lastFrameAt)return 0;
+  const age=now-lastFrameAt;
+  if(age>SR.FADE_MS)return 0;
+  if(age>SR.HOLD_MS)return 1-(age-SR.HOLD_MS)/(SR.FADE_MS-SR.HOLD_MS);
+  return 1;
+}
+function applyFade(f){
+  for(const it of srFadeMats)it.m.opacity=it.o*f;
+  srRoot.visible=f>0;
+}
+
+// --- 5.7 帧注入 ---
+function ingest(frame,fromMock){
+  if(!frame||!frame.objects)return false;
+  if(!fromMock&&mockOn){setMock(false);}     // 收到真实帧 → 自动停模拟
+  frameCount++;lastFrameAt=performance.now();
+  updateLanes(frame.lane&&frame.lane.lines,frame.order);
+  updateObjects(frame.objects);
+  updateCones(frame.cones);
+  lastFrame=frame;
+  return true;
+}
+function visibleObjCount(){
+  let n=0;for(const s of SR.OBJ_SLOTS)if(objPool[s].g.visible)n++;return n;
+}
+window.__SR={
+  VERSION:'sr-live/1.0',
+  SCHEMA:SR.SCHEMA,
+  ingest:function(f){return ingest(f,false);},
+  /** 车道高阶系数增益：0=直线带（默认）。现场先用小值试，如 0.5 / 1 / 2 */
+  setLaneGain:function(g){
+    SR.LANE_GAIN=isFinite(+g)?+g:0;
+    if(lastFrame) updateLanes(lastFrame.lane&&lastFrame.lane.lines,lastFrame.order);
+    return SR.LANE_GAIN;
+  },
+  /** 看仪表给的高阶系数原值（判断量级用） */
+  order:function(){return (lastFrame&&lastFrame.order)||[0,0,0];},
+  ingestText:function(t){try{return ingest(JSON.parse(t),false);}catch(e){return false;}},
+  stats:function(){
+    const now=performance.now();
+    return {
+      schema:SR.SCHEMA,
+      frames:frameCount,
+      frameAgeMs:lastFrameAt?Math.round(now-lastFrameAt):-1,
+      fade:+computeFade(now).toFixed(2),
+      holdMs:SR.HOLD_MS,fadeMs:SR.FADE_MS,
+      objects:visibleObjCount(),
+      source:mockOn?'mock':'live'
+    };
+  },
+  setMock:function(v){setMock(!!v);return mockOn;}
+};
+
+// 原生（APK）接收端状态回显：由 SrTcpReceiver 经 evaluateJavascript 推入
+let hwStatus=null;
+window.__SR_HW=function(st){hwStatus=st;};
+
+/* ============================================================
+   6. 离线模拟数据源（mock，SR_MOCK_HZ=20）
+   ============================================================ */
+let mockTimer=null,mockOn=false,mockT0=performance.now();
+function mockFrame(){
+  const t=(performance.now()-mockT0)/1000;
+  const speed=64+7*Math.sin(t*0.11);
+  const objs=[];
+  // 7：正前偏右的车，22~27m 之间缓慢跟进
+  objs.push({slot:7,x:(23500+2600*Math.sin(t*0.19))*1,y:-700+180*Math.sin(t*0.13),angle:0,type:2,color:0});
+  // 8：左前方轿车，33m 左右
+  objs.push({slot:8,x:33000+1500*Math.sin(t*0.16+1.1),y:3400+220*Math.sin(t*0.11+2.0),angle:0,type:2,color:0});
+  // 9：右前方货车，45m
+  objs.push({slot:9,x:45000+2200*Math.sin(t*0.12+2.4),y:-3600+200*Math.sin(t*0.09),angle:0,type:4,color:0});
+  // 10：更远处大巴，62m
+  objs.push({slot:10,x:62000+1800*Math.sin(t*0.10+0.4),y:1200,angle:0,type:3,color:0});
+  // 11：右前方两轮/三轮目标轮换——自行车(type5) → 摩托(6) → 三轮车(7) → 行人(1)
+  // 默认第 0 秒就是自行车，打开页面立即能看到
+  const phase=(t%18);
+  if(phase<7){
+    objs.push({slot:11,x:13000+700*Math.sin(t*0.25),y:-3600,angle:0,type:5,color:0});
+  }else if(phase<11){
+    objs.push({slot:11,x:15500+600*Math.sin(t*0.22),y:-3700,angle:0,type:6,color:0});
+  }else if(phase<15){
+    objs.push({slot:11,x:14000+650*Math.sin(t*0.20),y:-3500,angle:0,type:7,color:0});
+  }else{
+    objs.push({slot:11,x:16000+(phase-15)*800,y:-4200,angle:0,type:1,color:0});
+  }
+
+  // 车道线：当前仪表只给 c0（mm）；左正（y 轴朝左）
+  const wob=140*Math.sin(t*0.07);
+  const lanes=[
+    {id:'ll',status:1,lineType:1,coeff:[5250+wob,0,0,0]},
+    {id:'l', status:1,lineType:1,coeff:[1750+wob*0.6,0,0,0]},
+    {id:'r', status:1,lineType:1,coeff:[-1750+wob*0.6,0,0,0]},
+    {id:'rr',status:1,lineType:1,coeff:[-5250+wob,0,0,0]}
+  ];
+
+  return {
+    schema:SR.SCHEMA, ts_recv_ms:Date.now(), valid:true, src:'mock',
+    ego:{speed_kmh:+speed.toFixed(1),yaw_deg:0},
+    lane:{lines:lanes,points:null},
+    order:[0,0,0],
+    objects:objs,
+    cones:[],                      // 8295 平台锥桶恒 0，保持空
+    traffic:{},speed:+speed.toFixed(1),errors:[]
+  };
+}
+function mockTick(){
+  if(!mockOn)return;
+  ingest(mockFrame(),true);
+}
+function setMock(on){
+  mockOn=on;
+  if(mockTimer){clearInterval(mockTimer);mockTimer=null;}
+  if(on){mockT0=performance.now();mockTick();mockTimer=setInterval(mockTick,1000/SR.MOCK_HZ);}
+  const b1=document.getElementById('btnSrcMock'),b2=document.getElementById('btnSrcLive');
+  if(b1&&b2){b1.classList.toggle('on',on);b2.classList.toggle('on',!on);}
+}
+
+/* ============================================================
+   7. 视角 / 环境
+   ============================================================ */
+const bShow=document.getElementById('btnShow'),bDrive=document.getElementById('btnDrive');
+function setView(v){
+  const show=v==='show';
+  bShow.classList.toggle('on',show);bDrive.classList.toggle('on',!show);
+  if(show){camera.fov=44;camera.position.set(-13,12,-11);controls.target.set(0,0,24);}
+  else{camera.fov=30;camera.position.set(0,4.8,-13.6);controls.target.set(0,1.0,15);}
+  camera.updateProjectionMatrix();
+}
+bShow.onclick=()=>setView('show');bDrive.onclick=()=>setView('drive');
+
+const bSoft=document.getElementById('btnSoft'),bNight=document.getElementById('btnNight');
+let envMode='soft';
+function setEnv(mode){
+  envMode=mode;
+  document.body.classList.toggle('day',mode==='soft');
+  bSoft.classList.toggle('on',mode==='soft');bNight.classList.toggle('on',mode==='night');
+  contactMeshes.forEach(m=>{m.material.opacity=(mode==='soft'?m.userData.soft:m.userData.night);});
+  srShadowMat.opacity=(mode==='soft'?0.42:0.62);
+  const sh=srFadeMats.find(x=>x.m===srShadowMat);if(sh)sh.o=srShadowMat.opacity;
+  if(mode==='soft'){
+    scene.background=skyTex;
+    scene.fog=new THREE.FogExp2(0xc2ccd6,0.0125);
+    groundSoft.visible=true;groundNight.visible=false;
+    key.intensity=1.7;rim.intensity=0.45;fill.intensity=0.4;amb.intensity=0.65;
+    renderer.toneMappingExposure=1.0;
+  }else{
+    scene.background=nightSkyTex;
+    scene.fog=new THREE.FogExp2(0x14305f,0.0075);
+    groundSoft.visible=false;groundNight.visible=true;
+    key.intensity=2.4;rim.intensity=0.7;fill.intensity=0.3;amb.intensity=0.35;
+    renderer.toneMappingExposure=1.0;
+  }
+}
+bSoft.onclick=()=>setEnv('soft');bNight.onclick=()=>setEnv('night');
+setEnv('soft');
+const Q=new URLSearchParams(location.search);
+if(Q.has('night'))setEnv('night');
+if(Q.get('view')==='show')setView('show');
+
+document.getElementById('btnSrcMock').onclick=()=>setMock(true);
+document.getElementById('btnSrcLive').onclick=()=>setMock(false);
+
+/* ============================================================
+   8. 面板 + 主循环
+   ============================================================ */
+const srBody=document.getElementById('srBody');
+const perfBody=document.getElementById('perfBody');
+const GL0=renderer.getContext();
+const DBG=GL0.getExtension('WEBGL_debug_renderer_info');
+const GPU=(DBG?GL0.getParameter(DBG.UNMASKED_RENDERER_WEBGL):'n/a');
+const GLVER=(GL0.getParameter(GL0.VERSION)+'').split(' ').slice(0,2).join(' ');
+
+const frames=[];let last=performance.now(),reportAt=last;
+function stat(){
+  const n=frames.length;if(!n)return null;
+  const s=frames.slice().sort((a,b)=>a-b);
+  return {avg:frames.reduce((a,b)=>a+b,0)/n,
+    p95:s[Math.min(n-1,Math.floor(n*0.95))],n:n};
+}
+function updateHud(){
+  const now=performance.now();
+  const f=computeFade(now);
+  const st=stat();
+  const info=renderer.info.render;
+  const src=mockOn?'模拟（离线 20Hz）':'等实车（7000）';
+  const age=lastFrameAt?Math.round(now-lastFrameAt):-1;
+  const frameStatus=(!lastFrameAt)
+    ? '<span class="warn">尚未收到帧</span>'
+    : (f<=0?'<span class="warn">已整层隐藏（超 2.2s 无帧）</span>':(f<1?'<span class="warn">渐隐中</span>':'<span class="on">保活</span>'));
+
+  srBody.innerHTML=
+    '<b>SR 数据层 · SRFrame/v1</b><br>'+
+    '<span class="k">数据源</span> '+src+'<br>'+
+    '<span class="k">帧状态</span> '+frameStatus+'<br>'+
+    '<span class="k">累计帧</span> '+(lastFrame?frameCount:0)+
+      '　<span class="k">帧龄</span> '+(age<0?'—':age+' ms')+
+      '　<span class="k">fade</span> '+f.toFixed(2)+'<br>'+
+    '<span class="k">目标</span> '+visibleObjCount()+' / 5 槽　'+
+      '<span class="k">车道线</span> '+Object.keys(laneMesh).filter(k=>laneMesh[k].mesh.visible).length+' / 4<br>'+
+    '<span class="k">车速</span> '+(lastFrame&&lastFrame.ego?lastFrame.ego.speed_kmh+' km/h':'—')+
+      '　<span class="k">限速</span> '+(lastFrame&&lastFrame.speed?lastFrame.speed+' km/h':'—')+'<br>'+
+    '<span class="k">保活</span> '+SR.HOLD_MS+' ms　<span class="k">渐隐终点</span> '+SR.FADE_MS+' ms<br>'+
+    '<span class="k">原生接收</span> '+(hwStatus
+      ? ('端口 '+hwStatus.port+' · 连接 '+hwStatus.conns+' · 帧 '+hwStatus.frames+
+         (hwStatus.err?' · <span class="warn">'+hwStatus.err+'</span>':''))
+      : '未接入（浏览器预览）');
+
+  perfBody.innerHTML=
+    '<b>渲染 · 当前配置</b><br>'+
+    'GPU｜'+GPU+'<br>'+
+    'GL｜'+GLVER+'<br>'+
+    '画布｜'+renderer.domElement.width+'×'+renderer.domElement.height+'（dpr '+devicePixelRatio.toFixed(2)+'）<br>'+
+    'draw call｜<span class="num">'+info.calls+'</span>　三角面｜'+info.triangles.toLocaleString()+'<br>'+
+    '阴影图｜2048² PCF　'+(envMode==='soft'?'柔和日光':'夜间')+'模式<br>'+
+    (st?('帧时间｜avg '+st.avg.toFixed(2)+' · p95 '+st.p95.toFixed(2)+' ms　<b>≈ '+(1000/st.avg).toFixed(1)+' fps</b>')
+       :'帧时间｜采样中…');
+  document.title='SR '+visibleObjCount()+'obj '+info.calls+'calls'+(st?' '+(1000/st.avg).toFixed(0)+'fps':'');
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  const now=performance.now(),dt=now-last;last=now;
+  if(dt<400)frames.push(dt);
+  if(frames.length>900)frames.shift();
+  controls.update();
+  renderer.render(scene,camera);
+  if(now-reportAt>250){
+    curFade=computeFade(now);applyFade(curFade);
+    updateHud();reportAt=now;
+  }
+}
+animate();
+addEventListener('resize',()=>{
+  applyUiScale();
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setPixelRatio(pickPixelRatio());
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+// 启动：默认进模拟（离线开发）；?mock=0 则等实车
+/* ============================================================
+   10. 仪表部署设置面板（仅原生 APK 内可用；浏览器预览时按钮隐藏）
+   ============================================================ */
+(function(){
+  const hasNative = (typeof window.SRNative !== 'undefined') && window.SRNative;
+  if(hasNative) document.body.classList.add('hasNative');
+  const el=id=>document.getElementById(id);
+  const mask=el('dpMask'), logEl=el('dpLog'), stEl=el('dpStatus');
+  let busy=false;
+
+  function put(t,cls){ stEl.className=cls||''; stEl.textContent=t; }
+  function log(t){
+    logEl.textContent += (logEl.textContent ? '\n' : '') + String(t);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  function setBusy(b){
+    busy=b;
+    ['dpCheck','dpDeploy','dpRestore'].forEach(id=>{ el(id).disabled=b; });
+  }
+  function cfg(){
+    return {
+      host: (el('dpHost').value||'').trim() || '172.20.1.40',
+      port: parseInt((el('dpPort').value||'').trim(),10) || 2221,
+      user: (el('dpUser').value||'').trim() || 'YOUR_FTP_USER',
+      pass: el('dpPass').value,
+      mode: parseInt(el('dpMode').value,10) || 0,
+      recvPort: parseInt((el('dpRecvPort').value||'').trim(),10) || 7000
+    };
+  }
+  function save(){
+    if(!hasNative) return;
+    const c=cfg();
+    try{ window.SRNative.saveConfig(c.host, c.port, c.user, c.pass); }catch(e){}
+    try{ if(window.SRNative.saveMode) window.SRNative.saveMode(c.mode); }catch(e){}
+    try{ if(window.SRNative.saveRecvPort) window.SRNative.saveRecvPort(c.recvPort); }catch(e){}
+  }
+
+  // 原生回推入口
+  window.__SRDeploy = {
+    onLog: function(t){ log(t); },
+    onStatus: function(t){
+      setBusy(false);
+      const err = (t.indexOf('未连接')===0 || t.indexOf('检测失败')===0);
+      put('状态：'+t, err?'err':'ok');
+      log('[状态] '+t);
+    },
+    onAdb: function(t){
+      var e=el('dpAdbState');
+      if(e){ e.textContent=t; e.style.color = (t.indexOf('已授权')===0) ? '#6fe3a4' : (t.indexOf('失败')===0?'#ff8a8a':''); }
+      log('[adb] '+t);
+    },
+    onDone: function(r){
+      setBusy(false);
+      try{
+        put((r.ok?'✓ ':'✗ ')+r.summary, r.ok?'ok':'err');
+        log((r.ok?'[完成] ':'[失败] ')+r.summary);
+      }catch(e){ log('[完成] '+r); }
+    }
+  };
+
+  if(hasNative){
+    try{
+      const c = JSON.parse(window.SRNative.getConfig()||'{}');
+      el('dpIp').textContent = (c.ip && c.ip!=='null') ? c.ip : '未取到 172.20.1.x';
+      el('dpHost').value = c.host || '172.20.1.40';
+      el('dpPort').value = c.port || 2221;
+      el('dpUser').value = c.user || 'YOUR_FTP_USER';
+      el('dpPass').value = c.pass || 'YOUR_FTP_PASS';
+      el('dpMode').value = String(c.mode == null ? 0 : c.mode);
+      el('dpRecvPort').value = c.recvPort || 7000;
+    }catch(e){}
+  }
+
+  el('dpBtn').onclick = ()=>{
+    mask.classList.add('on');
+    if(hasNative){
+      try{ el('dpAdbState').textContent = window.SRNative.adbState(); }catch(e){}
+      window.SRNative.status();
+    }
+  };
+  el('dpClose').onclick = ()=> mask.classList.remove('on');
+  mask.onclick = e=>{ if(e.target===mask) mask.classList.remove('on'); };
+  ['dpHost','dpPort','dpUser','dpPass','dpMode','dpRecvPort'].forEach(id=>el(id).addEventListener('change', save));
+
+  el('dpAdbBtn').onclick = ()=>{
+    if(!hasNative) return;
+    el('dpAdbState').textContent = '请求中…（请在车机屏幕点「允许 USB 调试」）';
+    log('— 申请本地 adb 授权 —');
+    try{ window.SRNative.adbAuthorize(); }catch(e){ log('[adb] '+e); }
+  };
+
+  el('dpCheck').onclick = ()=>{ if(!hasNative||busy) return; save(); setBusy(true); log('— 检测状态 —'); window.SRNative.status(); };
+  el('dpDeploy').onclick = ()=>{ if(!hasNative||busy) return; save(); setBusy(true); log('— 一键部署 —'); window.SRNative.deploy(); };
+  el('dpRestore').onclick = ()=>{ if(!hasNative||busy) return; save(); setBusy(true); log('— 一键还原 —'); window.SRNative.restore(); };
+})();
+
+if(Q.get('gain')!==null) window.__SR.setLaneGain(Q.get('gain'));
+if(Q.get('mock')==='0')setMock(false);else setMock(true);
+</script>
+</body>
+</html>

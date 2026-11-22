@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P7 SR · 特斯拉风格白模预览</title>
+<style>
+  body{margin:0;background:#0a0d12;color:#cbd5e0;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;overflow:hidden}
+  #app{position:relative;width:100vw;height:100vh}
+  canvas{display:block}
+  #hud{position:absolute;top:0;left:0;right:0;padding:14px 22px;background:linear-gradient(#0a0d12ee,transparent);pointer-events:none}
+  #hud h1{margin:0;font-size:19px;color:#fff;letter-spacing:2px;font-weight:300}
+  #hud p{margin:6px 0 0;font-size:13px;color:#7f93a5}
+  #ctrl{position:absolute;left:22px;top:80px;background:#141c26cc;border:1px solid #26303c;padding:12px 15px;border-radius:10px;font-size:12px;line-height:2.1}
+  #ctrl b{color:#fff;font-weight:500}
+  #ctrl label{cursor:pointer;color:#8fa3b5}
+  #ctrl input{margin-right:8px;accent-color:#fff}
+  #tip{position:absolute;left:22px;bottom:18px;font-size:12px;color:#6b7f92}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <h1>SR · MINIMAL</h1>
+    <p>特斯拉风格白模 · 纯白哑光 / 柔和光 / 无细节 · 与车机 GLES 场景同视角</p>
+  </div>
+  <div id="ctrl">
+    <b>渲染风格</b><br>
+    <label><input type="radio" name="style" value="tesla" checked> 特斯拉（纯白+柔光+地面阴影）</label><br>
+    <label><input type="radio" name="style" value="flat"> 极简线框感（白+淡描边）</label><br>
+    <label><input type="radio" name="style" value="detail"> 原模型（保留细节对比）</label>
+  </div>
+  <div id="tip">拖动旋转 · 滚轮缩放 · 切换上方风格对比效果</div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const app=document.getElementById('app');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0a0d12);
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,0.1,500);
+camera.position.set(0,13,20); camera.lookAt(0,0,-28);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(devicePixelRatio);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.1;
+app.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement); controls.target.set(0,0,-28);
+
+// 柔和光：环境 + 大面积方向光（特斯拉风格：无明显硬阴影）
+scene.add(new THREE.HemisphereLight(0xffffff,0x2a3038,2.0));
+const key=new THREE.DirectionalLight(0xffffff,2.2); key.position.set(15,35,12);
+key.castShadow=true; key.shadow.mapSize.set(2048,2048);
+key.shadow.camera.left=-60;key.shadow.camera.right=60;key.shadow.camera.top=60;key.shadow.camera.bottom=-60;
+scene.add(key);
+
+// 地面：深色 + 接阴影
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(300,300),
+  new THREE.ShadowMaterial({color:0x000000,opacity:0.35}));
+ground.rotation.x=-Math.PI/2; ground.position.y=0; ground.receiveShadow=true; scene.add(ground);
+const grid=new THREE.GridHelper(200,50,0x1c2632,0x141c26); grid.position.set(0,0.01,-60); scene.add(grid);
+
+// 车道线（白色，特斯拉风格偏细）
+function lane(o,dash){const p=[];for(let z=10;z>=-110;z-=1.5){if(dash&&(Math.floor((-z)/5)%2===0))continue;p.push(new THREE.Vector3(o,0.04,z));}
+  return new THREE.Line(new THREE.BufferGeometry().setFromPoints(p),new THREE.LineBasicMaterial({color:0xdfe8f2,transparent:true,opacity:0.75}));}
+scene.add(lane(-3.6,0),lane(-1.8,1),lane(1.8,1),lane(3.6,0));
+
+// 自车：特斯拉风格——白色简洁车体（不用青色，纯白更统一）
+const egoMat=new THREE.MeshStandardMaterial({color:0xffffff,metalness:0.1,roughness:0.55});
+const ego=new THREE.Mesh(new THREE.BoxGeometry(1.9,1.45,4.6),egoMat);
+ego.position.set(0,0.73,0); ego.castShadow=true; scene.add(ego);
+// 自车车顶（简化驾驶舱轮廓）
+const cab=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.5,2.4),egoMat);
+cab.position.set(0,1.65,-0.2); cab.castShadow=true; scene.add(cab);
+
+const loader=new GLTFLoader();
+const MODEL={1:'models/polypizza_pedestrian_man.glb',2:'models/kenney_sedan.glb',3:'models/polypizza_bus.glb',
+  4:'models/kenney_truck.glb',5:'models/polypizza_scooter.glb',6:'models/polypizza_motorcycle.glb',7:'models/kenney_van.glb'};
+const SIZE={1:[0.5,0.5,1.7],2:[4.6,1.9,1.5],3:[10,2.5,3.5],4:[8,2.5,3.2],5:[2.1,0.8,1.5],6:[2.1,0.8,1.5],7:[5.5,2.1,2.4]};
+const targets=[{type:2,x:0.3,y:18},{type:4,x:-3.2,y:28},{type:3,x:3.6,y:45},
+  {type:1,x:-5.5,y:12},{type:6,x:5.0,y:22},{type:5,x:-1.5,y:9},{type:7,x:2.0,y:38}];
+
+// 三种材质
+const matTesla=new THREE.MeshStandardMaterial({color:0xf7f9fc,metalness:0.05,roughness:0.7});
+const matFlat =new THREE.MeshStandardMaterial({color:0xffffff,metalness:0,roughness:1,flatShading:true});
+let currentStyle='tesla';
+const objects=[];
+
+function normalize(gltf,target){
+  const root=gltf.scene;
+  const box=new THREE.Box3().setFromObject(root); const sz=new THREE.Vector3();box.getSize(sz);
+  const c=new THREE.Vector3();box.getCenter(c);
+  const kx=target[1]/sz.x,ky=target[2]/sz.y,kz=target[0]/sz.z;
+  root.scale.set(kx,ky,kz); root.position.set(-c.x*kx,-box.min.y*ky,-c.z*kz);
+  return root;
+}
+function applyStyle(obj){
+  obj.traverse(o=>{ if(o.isMesh){
+    if(currentStyle==='detail'){ /* 保留原材质 */ }
+    else { o.material=currentStyle==='tesla'?matTesla:matFlat; }
+    o.castShadow = currentStyle!=='flat';
+  }});
+}
+function updateStyle(){
+  objects.forEach(o=>applyStyle(o.obj));
+  ego.material=currentStyle==='detail'?egoMat:(currentStyle==='tesla'?matTesla:matFlat);
+  cab.material=ego.material;
+  ground.visible=currentStyle==='tesla';
+}
+
+targets.forEach(t=>{
+  loader.load(MODEL[t.type],gltf=>{
+    const obj=normalize(gltf,SIZE[t.type]);
+    obj.position.x+=t.x; obj.position.z-=t.y;
+    if(t.type===3||t.type===4) obj.rotation.y=Math.PI;
+    applyStyle(obj); scene.add(obj); objects.push({obj,type:t.type});
+  },undefined,e=>console.error(e));
+});
+
+document.querySelectorAll('input[name=style]').forEach(r=>r.addEventListener('change',e=>{
+  currentStyle=e.target.value; updateStyle();
+}));
+
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>

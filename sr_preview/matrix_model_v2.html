@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P7 SR · Matrix 车模（修正渲染）</title>
+<style>
+  body{margin:0;background:#0a0d12;color:#cbd5e0;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;overflow:hidden}
+  #app{position:relative;width:100vw;height:100vh}
+  canvas{display:block}
+  #hud{position:absolute;top:0;left:0;right:0;padding:16px 24px;background:linear-gradient(#0a0d12f2,transparent);pointer-events:none}
+  #hud h1{margin:0;font-size:20px;color:#fff;letter-spacing:2px;font-weight:200}
+  #hud p{margin:6px 0 0;font-size:12px;color:#8296aa}
+  #panel{position:absolute;left:24px;top:88px;background:#151e29dd;border:1px solid #2a3644;padding:13px 16px;border-radius:10px;font-size:12px;line-height:1.9;max-width:310px}
+  #panel b{color:#fff}
+  #tip{position:absolute;left:24px;bottom:20px;font-size:12px;color:#73879b}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <h1>SR · MATRIX SEDAN (FIXED)</h1>
+    <p>按 surface 真实用途分配材质：车身灰白 / 车灯深色 / 轮子深色 / 阴影片剔除</p>
+  </div>
+  <div id="panel">
+    <b>surface 用途（已分析）</b><br>
+    0 CarPaint = 车身主体<br>
+    1 CarLight = 车灯<br>
+    2 Shadow = 地面阴影片→剔除<br>
+    3 Detail = 轮毂/格栅→深色<br>
+    <br><b>上次渲染错在哪</b><br>
+    把 4 个 surface 循环分配颜色，<br>
+    轮子变白、阴影片盖地面
+  </div>
+  <div id="tip">拖动旋转 · 滚轮缩放 · 现在应该能看到正常车模了</div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const app=document.getElementById('app');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0a0d12);
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,0.1,500);
+camera.position.set(8,5,9);camera.lookAt(0,0.8,0);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(devicePixelRatio);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;
+app.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,0.8,0);
+
+scene.add(new THREE.HemisphereLight(0xf0f5fb,0x2e3846,2.6));
+const key=new THREE.DirectionalLight(0xffffff,2.4);key.position.set(16,32,12);
+key.castShadow=true;key.shadow.mapSize.set(2048,2048);
+key.shadow.camera.left=-12;key.shadow.camera.right=12;key.shadow.camera.top=12;key.shadow.camera.bottom=-12;
+key.shadow.bias=-0.0004;scene.add(key);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(100,100),new THREE.ShadowMaterial({opacity:0.4}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(40,40,0x223040,0x18222e);grid.position.y=0.01;scene.add(grid);
+
+// matrix 车漆算法：灰白 base + AO 凹陷 + 半兰伯特 + ACES
+function matrixMat(color){
+  const m=new THREE.MeshStandardMaterial({color,metalness:0.02,roughness:0.8});
+  m.onBeforeCompile=(sh)=>{
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vMN;');
+    sh.vertexShader=sh.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nvMN=normalize(normalMatrix*objectNormal);');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vMN;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <dithering_fragment>',`
+      vec3 Lm=normalize(vec3(-0.44,0.89,0.11));
+      float ndl=dot(normalize(vMN),Lm)*0.5+0.5;
+      gl_FragColor.rgb *= (0.62+0.48*pow(ndl,2.0));
+      #include <dithering_fragment>`);
+  };
+  return m;
+}
+const MAT={
+  paint: matrixMat(0xd4dce6),   // 车身灰白（对应 basecolor 0.47 灰，映射后亮些）
+  light: matrixMat(0x2e3a48),   // 车灯深色
+  wheel: matrixMat(0x1a2029),   // 轮毂深色
+};
+
+const loader=new OBJLoader();
+loader.load('models/matrix_sedan_v2.obj',obj=>{
+  const box=new THREE.Box3().setFromObject(obj);const sz=new THREE.Vector3();box.getSize(sz);
+  const c=new THREE.Vector3();box.getCenter(c);
+  // 源 Z=长6.35 X=宽3.17(含阴影片) Y=高1.5 → 目标 Z=4.6 X=1.9 Y=1.5
+  const kz=4.6/sz.z, kx=1.9/3.166, ky=1.5/sz.y;  // X 用 3.166 是因阴影片撑大
+  obj.scale.set(kx,ky,kz);
+  obj.position.set(-c.x*kx, -box.min.y*ky, -c.z*kz);
+  let shown=0;
+  obj.traverse(o=>{
+    if(!o.isMesh) return;
+    const n=(o.name||'');
+    if(n.includes('Shadow')){ o.visible=false; return; }  // 剔除地面阴影片
+    if(n.includes('CarLight')) o.material=MAT.light;
+    else if(n.includes('Detail')) o.material=MAT.wheel;
+    else o.material=MAT.paint;
+    o.castShadow=true; shown++;
+  });
+  scene.add(obj);
+  document.getElementById('tip').textContent='已按 surface 用途修正：'+shown+' 个 mesh 显示 · 阴影片已剔除 · 拖动旋转查看';
+},undefined,e=>console.error(e));
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>

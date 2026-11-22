@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P7 SR · 天玑/特斯拉风格（保留车窗贴图）</title>
+<style>
+  body{margin:0;background:#0a0e13;color:#cbd5e0;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;overflow:hidden}
+  #app{position:relative;width:100vw;height:100vh}
+  canvas{display:block}
+  #hud{position:absolute;top:0;left:0;right:0;padding:16px 24px;background:linear-gradient(#0a0e13f2,transparent);pointer-events:none}
+  #hud h1{margin:0;font-size:20px;color:#fff;letter-spacing:3px;font-weight:200}
+  #hud p{margin:6px 0 0;font-size:12px;color:#8296aa}
+  #panel{position:absolute;left:24px;top:88px;background:#151e29d9;border:1px solid #2a3644;padding:13px 16px;border-radius:10px;font-size:12px;line-height:2}
+  #panel b{color:#fff;font-weight:500}
+  .lbl{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px;vertical-align:middle}
+  #tip{position:absolute;left:24px;bottom:20px;font-size:12px;color:#73879b}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <h1>SR · VEHICLE MODELS</h1>
+    <p>保留原厂 colormap（车窗深色凹陷 / 车轮黑色）· 车身去饱和成灰白 · 哑光柔光 · 深色网格地面</p>
+  </div>
+  <div id="panel">
+    <b>模型风格</b><br>
+    <span class="lbl" style="background:#dfe5ec"></span>车身：灰白哑光<br>
+    <span class="lbl" style="background:#2a313c"></span>车窗：深色凹陷（贴图）<br>
+    <span class="lbl" style="background:#15191f"></span>车轮：黑色（贴图）<br>
+    <span class="lbl" style="background:#e8eef6"></span>自车：亮白<br>
+    <br><b>与之前版本的区别</b><br>
+    不再把整辆车刷成纯白——<br>
+    保留车窗/车轮的颜色分区
+  </div>
+  <div id="tip">拖动旋转 · 滚轮缩放 · 这是最接近你给的天玑5.3.0 / 特斯拉 SR 图的白模风格</div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const app=document.getElementById('app');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x0a0e13);
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,0.1,500);
+camera.position.set(0,14,22); camera.lookAt(0,0,-28);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(devicePixelRatio);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.35;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+app.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,0,-28);
+
+// 柔和光：亮环境 + 主光软阴影 + 冷补光
+scene.add(new THREE.HemisphereLight(0xf0f5fb,0x2e3846,2.6));
+const key=new THREE.DirectionalLight(0xffffff,2.6);key.position.set(16,32,12);
+key.castShadow=true;key.shadow.mapSize.set(2048,2048);
+key.shadow.camera.left=-60;key.shadow.camera.right=60;key.shadow.camera.top=60;key.shadow.camera.bottom=-60;
+key.shadow.bias=-0.0004;key.shadow.radius=3;scene.add(key);
+const fill=new THREE.DirectionalLight(0xa8c4e0,0.8);fill.position.set(-18,10,-25);scene.add(fill);
+
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.ShadowMaterial({opacity:0.38}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(240,60,0x223040,0x18222e);grid.position.set(0,0.01,-60);
+grid.material.transparent=true;grid.material.opacity=0.7;scene.add(grid);
+
+function lane(o,d){const p=[];for(let z=12;z>=-120;z-=1.2){if(d&&(Math.floor((-z)/6)%2===0))continue;p.push(new THREE.Vector3(o,0.06,z));}
+  return new THREE.Line(new THREE.BufferGeometry().setFromPoints(p),new THREE.LineBasicMaterial({color:0xe8eff7,transparent:true,opacity:0.82}));}
+scene.add(lane(-3.6,0),lane(-1.8,1),lane(1.8,1),lane(3.6,0));
+
+// 自车：亮白，带车顶轮廓
+const egoMat=new THREE.MeshStandardMaterial({color:0xf6f9fc,metalness:0.1,roughness:0.55});
+const ego=new THREE.Group();
+const eb=new THREE.Mesh(new THREE.BoxGeometry(1.9,1.4,4.6),egoMat);eb.position.y=0.75;eb.castShadow=true;ego.add(eb);
+const er=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.5,2.4),egoMat);er.position.set(0,1.6,-0.2);er.castShadow=true;ego.add(er);
+scene.add(ego);
+
+const loader=new GLTFLoader();
+const MODEL={1:'models/polypizza_pedestrian_man.glb',2:'models/kenney_sedan.glb',3:'models/polypizza_bus.glb',
+  4:'models/kenney_truck.glb',5:'models/polypizza_motorcycle.glb',6:'models/polypizza_scooter.glb',7:'models/kenney_van.glb'};
+const SIZE={1:[0.5,0.5,1.75],2:[4.6,1.85,1.5],3:[10,2.5,3.5],4:[8,2.5,3.2],5:[2.1,0.8,1.4],6:[1.8,0.6,1.7],7:[5.5,2.1,2.4]};
+const targets=[
+  {type:2,x:0.3,y:18},{type:4,x:-3.2,y:28},{type:3,x:3.6,y:46},
+  {type:1,x:-5.6,y:12},{type:5,x:4.9,y:22},{type:6,x:-1.6,y:9},{type:7,x:2.0,y:36},
+  {type:2,x:-4.8,y:52},{type:2,x:5.5,y:60},{type:7,x:-6.2,y:70},
+];
+
+// 关键：克隆原材质并去饱和车身，使彩色车变灰白，但保留贴图里的车窗/车轮深色
+function desaturateMaterial(mat, amount){
+  const m=mat.clone();
+  if(m.map){
+    // 保留贴图（车窗/轮子颜色在里面），但整体降低饱和度 -> 用 color 乘一个近白的中性色
+    m.color.setRGB(0.86,0.89,0.94);
+    m.roughness=0.8; m.metalness=0.0;
+  } else if(m.color){
+    // 无贴图（行人等）：把颜色往灰白推
+    const c=m.color; const l=0.299*c.r+0.587*c.g+0.114*c.b;
+    c.setRGB(
+      c.r+(0.82-c.r)*amount,
+      c.g+(0.85-c.g)*amount,
+      c.b+(0.90-c.b)*amount);
+    m.roughness=0.8; m.metalness=0.0;
+  }
+  return m;
+}
+function normalize(gltf,target){
+  const root=gltf.scene;
+  const box=new THREE.Box3().setFromObject(root);const sz=new THREE.Vector3();box.getSize(sz);
+  const c=new THREE.Vector3();box.getCenter(c);
+  const kx=target[1]/sz.x,ky=target[2]/sz.y,kz=target[0]/sz.z;
+  root.scale.set(kx,ky,kz);root.position.set(-c.x*kx,-box.min.y*ky,-c.z*kz);
+  return root;
+}
+targets.forEach(t=>{
+  loader.load(MODEL[t.type],gltf=>{
+    const obj=normalize(gltf,SIZE[t.type]);
+    obj.traverse(o=>{
+      if(o.isMesh){
+        // 车辆用去饱和（保留车窗/轮）；行人保留原色但稍提亮
+        o.material = (t.type===1) ? desaturateMaterial(o.material,0.35)
+                                   : desaturateMaterial(o.material,0.92);
+        o.castShadow=true;
+      }
+    });
+    obj.position.set(t.x,0,-t.y);
+    if(t.type===3||t.type===4||t.type===7)obj.rotation.y=Math.PI;
+    scene.add(obj);
+  },undefined,e=>console.error(e));
+});
+
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera);}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>
