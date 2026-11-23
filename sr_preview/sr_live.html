@@ -9,9 +9,15 @@
      2K 车机若 dpr=1（CSS 视口 2560 宽）时字不会小到看不清；dpr=2 时视口仍是 1280，u 保持 1。 */
   :root{--u:1}
   body{margin:0;background:#000;color:#cfd8e3;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;overflow:hidden}
-  #app{position:relative;width:100vw;height:100vh}
-  canvas{display:block}
-  #hud{position:absolute;top:0;left:0;right:0;padding:calc(14px*var(--u)) calc(22px*var(--u));background:linear-gradient(#000c,transparent);pointer-events:none}
+  /* touch-action:none 交给 OrbitControls 全权处理手势，否则浏览器会抢走竖直滑动 */
+  #app{position:relative;width:100vw;height:100vh;touch-action:none}
+  canvas{display:block;touch-action:none}
+  /* 车机状态栏会浮在 WebView 上（约 54 CSS px），顶部元素必须让开，否则点不到 */
+  /* 状态栏安全区：运行时由 applySafeTop() 用原生读数覆盖。
+     车机实测 StatusBar frame 高 90 物理 px，dpr 0.9 → 100 CSS px；
+     原来写死 58，整个按钮都被压在状态栏下面点不到。 */
+  :root{--safe-top:100px}
+  #hud{position:absolute;top:0;left:0;right:0;padding:var(--safe-top) calc(22px*var(--u)) calc(14px*var(--u));background:linear-gradient(#000c,transparent);pointer-events:none}
   #hud h1{margin:0;font-size:calc(16px*var(--u));color:#fff;letter-spacing:calc(2px*var(--u));font-weight:300}
   #hud .sub{margin-top:calc(3px*var(--u));font-size:calc(11px*var(--u));color:#6d7c8c;letter-spacing:calc(1px*var(--u))}
   body.day #hud h1{color:#16202c;text-shadow:0 1px 2px #ffffffaa}
@@ -36,7 +42,7 @@
   body.day #panel .k{color:#68798c}
   /* 性能面板（右上） */
   /* 右侧按钮列宽 = 按钮 min-width 136 + 右边距 20；面板让到它左侧，避免窄高屏（如 1920×720）上二者相撞 */
-  #perf{position:absolute;top:calc(54px*var(--u));right:calc(172px*var(--u));z-index:60;background:#0b1018f0;border:1px solid #33465c;
+  #perf{position:absolute;top:calc(var(--safe-top) + 6px);right:calc(172px*var(--u));z-index:60;background:#0b1018f0;border:1px solid #33465c;
     border-radius:calc(9px*var(--u));padding:calc(11px*var(--u)) calc(13px*var(--u));
     font-size:calc(12px*var(--u));line-height:1.6;font-family:ui-monospace,Consolas,monospace;color:#a9c8e6;
     width:calc(322px*var(--u));max-width:calc(322px*var(--u));
@@ -44,6 +50,51 @@
     pointer-events:none;box-shadow:0 6px 22px #0008}
   #perf b{color:#fff;font-weight:600}
   #perf .num{color:#6fe3a4;font-weight:600}
+  /* ---- 精简视图（默认）----
+     性能面板默认收起，由右上 ⓘ 打开；SR 面板默认只留两行，点一下展开全部。
+     目的是让画面本身占主，调试信息按需出现。 */
+  #perf{display:none}
+  body.showperf #perf{display:block}
+  #panel{pointer-events:auto;cursor:pointer}
+  #panel .more{display:none}
+  #panel.open .more{display:inline}
+  #panel .dot{display:inline-block;width:calc(8px*var(--u));height:calc(8px*var(--u));border-radius:50%;
+    margin-right:calc(6px*var(--u));vertical-align:middle;background:#6fe3a4}
+  #panel .dot.fade{background:#ffb454}
+  #panel .dot.off{background:#ff6b6b}
+
+  /* 右上小工具栏 */
+  #tools{position:absolute;top:var(--safe-top);right:calc(14px*var(--u));z-index:80;display:flex;gap:calc(6px*var(--u))}
+  #tools button{width:calc(30px*var(--u));height:calc(30px*var(--u));border-radius:50%;
+    background:#0e141cd0;border:1px solid #26384a;color:#cfe0f0;font-size:calc(14px*var(--u));
+    line-height:1;cursor:pointer;padding:0}
+  #tools button:hover{background:#16222f;border-color:#8fa8c0}
+  body.day #tools button{background:#eef3f8d0;border-color:#c4d1de;color:#2b3a4a}
+
+  /* 三分屏（1/3 宽）档位：比 narrow 再收一档，防止字号/间距溢出 */
+  /* 按钮热区用固定 CSS px：缩到 18px 后车机上很难点中 */
+  body.split-13 #tools button{width:32px;height:32px;font-size:14px}
+  body.split-13 #panel{font-size:calc(10.5px*var(--u));line-height:1.55}
+
+  /* 控制按钮列可折叠：1/3 屏默认收起，画面保持干净 */
+  body.hidectrl #ctrls{display:none}
+
+  /* 隐藏全部界面（展车/实车演示用），只留工具栏半透明 */
+  body.noui #panel,body.noui #perf,body.noui #ctrls,body.noui #hud{display:none}
+  body.noui #tools{opacity:.22}
+
+  /* 窄窗口（1/3 屏约 800×1080）紧凑适配 */
+  body.narrow #hud{padding:var(--safe-top) calc(12px*var(--u)) calc(8px*var(--u))}
+  body.narrow #hud h1{font-size:calc(13px*var(--u))}
+  body.narrow #hud .sub{display:none}
+  body.narrow #panel{min-width:0;max-width:calc(304px*var(--u));padding:calc(8px*var(--u)) calc(10px*var(--u));
+    font-size:calc(11px*var(--u));line-height:1.6}
+  body.narrow #ctrls{right:calc(10px*var(--u));bottom:calc(12px*var(--u));gap:calc(5px*var(--u))}
+  body.narrow #ctrls button{min-width:calc(92px*var(--u));padding:calc(6px*var(--u)) calc(8px*var(--u));
+    font-size:calc(11px*var(--u))}
+  body.narrow #perf{width:calc(268px*var(--u));max-width:calc(268px*var(--u));
+    right:calc(12px*var(--u));top:calc(50px*var(--u));font-size:calc(11px*var(--u))}
+
   /* ---- 仪表部署设置面板 ---- */
   #dpBtn{display:none}
   body.hasNative #dpBtn{display:block}
@@ -89,6 +140,12 @@
     <div class="sub">SRFrame/v1 · 后轴原点 · x 向前 / y 向左 · 保活 1.5s / 渐隐 2.2s</div>
   </div>
 
+  <div id="tools">
+    <button id="btnCtrls" title="显示控制按钮">≡</button>
+    <button id="btnPerf" title="性能面板">ⓘ</button>
+    <button id="btnUi" title="隐藏界面">◐</button>
+  </div>
+
   <div id="panel"><div id="srBody">初始化…</div></div>
   <div id="perf"><div id="perfBody">采集中…</div></div>
 
@@ -99,6 +156,8 @@
     <button id="btnDrive" class="on">视角：跟车行驶</button>
     <button id="btnSoft" class="on">环境：柔和日光</button>
     <button id="btnNight">环境：夜间</button>
+    <button id="btnWin13">窗口：1/3 屏</button>
+    <button id="btnWinFull">窗口：全屏</button>
     <button id="dpBtn">⚙ 仪表部署</button>
   </div>
 
@@ -119,7 +178,7 @@
         </select></div>
         <div class="drow"><label>数据端口</label><input id="dpRecvPort" spellcheck="false" placeholder="7000">
         </div>
-        <div class="drow"><label>本地 shell</label><div class="ro" id="dpAdbState">未尝试</div>
+        <div class="drow"><label>本地 shell</label><div class="ro" id="dpAdbState">未连接（部署默认走 30510，通常不需要）</div>
           <button class="mini" id="dpAdbBtn">申请授权</button></div>
         <div id="dpStatus">状态：未检测</div>
         <div id="dpLog">就绪。部署 = 投送 7 个脚本到 /data/sr + 装自启（优先 rc.local，兜底 p7boot.sh）；
@@ -142,6 +201,11 @@
 }}
 </script>
 <script type="module">
+/* 界面状态持久化：窗口尺寸变化会重建 Activity（见 AndroidManifest 的 configChanges），
+   页面重载后要靠这里恢复用户的选择，否则每次拖窗口都回到默认。 */
+const LSK='sr.ui.';
+const lsGet=k=>{try{return localStorage.getItem(LSK+k);}catch(e){return null;}};
+const lsSet=(k,v)=>{try{localStorage.setItem(LSK+k,v);}catch(e){}};
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -152,7 +216,10 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 const app=document.getElementById('app');
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x000000);
-scene.fog=new THREE.FogExp2(0x000000,0.006);
+// 雾效总开关：实车上 FogExp2 会把远处车道线糊成灰雾，看起来像画面脏。
+// 需要时改 true（或地址加 ?fog=1）即可恢复。
+const FOG_ON=new URLSearchParams(location.search).get('fog')==='1';
+scene.fog=FOG_ON?new THREE.FogExp2(0x000000,0.006):null;
 
 const camera=new THREE.PerspectiveCamera(30,innerWidth/innerHeight,0.1,500);
 camera.position.set(0,4.8,-13.6);camera.lookAt(0,1.0,15);
@@ -168,11 +235,93 @@ function pickPixelRatio(){
 }
 // UI 缩放：以 1280 CSS 宽为 1.0。2K 屏 dpr=1 时视口 2560 → 放大 2 倍，避免字太小；
 // dpr=2 时视口仍是 1280 → 保持 1.0，不会重复放大。
+/**
+ * 状态栏安全区：优先用原生桥返回的物理高度 / dpr。
+ *
+ * 车机状态栏是 StatusBarManager 独立窗口，z-order 永远高于 App，
+ * 隐藏位（immersive）在 freeform 窗口下基本不生效，所以只能避让。
+ * 读不到就按实测值兜底 100 CSS px（90 物理 / 0.9）。
+ */
+function applySafeTop(){
+  var sbPx = 0;
+  try{
+    if(window.SRScreen && window.SRScreen.getStatusBarHeight){
+      sbPx = +window.SRScreen.getStatusBarHeight() || 0;
+    }
+  }catch(e){}
+  var dpr = window.devicePixelRatio || 1;
+  // 有原生桥但读不到高度 → 用实测兜底 100（90 物理 / 0.9）；
+  // 纯浏览器预览没有桥 → 0，不影响本地调样式。
+  var css = sbPx > 0 ? (sbPx / dpr) : (window.SRScreen ? 100 : 0);
+  // 状态栏下沿留 6px 余量，避免按钮贴边点不准
+  if (css > 0) css += 6;
+  css = Math.round(Math.max(0, Math.min(150, css)));
+  document.documentElement.style.setProperty('--safe-top', css + 'px');
+  return {px: sbPx, css: css, dpr: dpr};
+}
+
+/**
+ * 分屏模式识别（文档 3.1）：用「相对宽高比」而不是 innerWidth/screen.width。
+ * 后者在部分车机 WebView 上已含 dpr，会把三分屏算成 0.67 → 误判成七分屏。
+ */
+window.__maxAspect = window.__maxAspect || 0;
+function getScreenMode(){
+  var w = window.innerWidth, h = Math.max(window.innerHeight, 1);
+  var aspect = w / h;
+  if (aspect > window.__maxAspect) window.__maxAspect = aspect;
+
+  // 横竖屏用屏幕本身判定：分屏后窗口本身可能是竖形
+  var scrW = (window.screen && window.screen.width) ? window.screen.width : w;
+  var scrH = (window.screen && window.screen.height) ? window.screen.height : h;
+  var landscape = scrW >= scrH;
+
+  var fullAspect = landscape ? 1.55 : 0.56;
+  var ref = Math.max(window.__maxAspect, fullAspect);
+  var rel = ref > 0 ? aspect / ref : 1;
+
+  if (rel <= 0.5) return '13';
+  if (rel <= 0.9) return '7';
+  return 'full';
+}
+
 function applyUiScale(){
-  const k=Math.min(2.4,Math.max(1,innerWidth/1280));
+  // 同时看宽和高：1/3 屏（约 800×1080）宽度只有 800，若只按宽度算得 1.0，
+  // 面板会占满整个窗口。用 min(w/1280, h/960) 并允许缩到 0.55。
+  const kw=innerWidth/1280, kh=innerHeight/960;
+  // 窄窗（918×1200，1/3 屏）按比例算只有 0.717，面板字号掉到 8px 不可读。
+  // 窄屏时把下限抬到 0.85：靠「布局更紧凑」而不是「整体缩小」来省空间。
+  const isNarrow=(innerWidth/Math.max(innerHeight,1))<1.1||innerWidth<1000;
+  const k=Math.min(2.4,Math.max(isNarrow?0.85:0.55,Math.min(kw,kh)));
   document.documentElement.style.setProperty('--u',k.toFixed(3));
+  // 判据用宽高比为主、宽度为辅：1/3 屏 918×1200 → 0.77 必判窄；
+  // 而 1024×1200 这类「宽不到 1000 但比例正常」不会误判。
+  const mode=getScreenMode();
+  const narrow=(innerWidth/Math.max(innerHeight,1))<1.1 || innerWidth<1000;
+  document.body.classList.toggle('narrow',narrow);
+  document.body.classList.toggle('split-13',mode==='13');
+  document.body.classList.toggle('split-7',mode==='7');
+  // 窄屏（1/3 屏）首次进入默认收起按钮列；用户手动展开后不再自动收起
+  if(narrow&&!document.body.dataset.ctrlTouched) document.body.classList.add('hidectrl');
+  if(!narrow&&!document.body.dataset.ctrlTouched) document.body.classList.remove('hidectrl');
+}
+
+// 相机按视口比例适配：宽高比小于 1.1 时（竖长条 / 1/3 屏）加大垂直视角，
+// 否则水平视野太窄会看不到相邻车道。上限 46°，再大天空占比就压不住了。
+let viewMode='drive';
+function applyCamera(){
+  const a=Math.max(0.2,innerWidth/innerHeight);
+  const base=(viewMode==='show')?44:30;
+  camera.aspect=a;
+  if(a>=1.1){
+    camera.fov=base;
+  }else{
+    const want=2*Math.atan(Math.tan(46*Math.PI/360)/a)*180/Math.PI;
+    camera.fov=Math.min(46,Math.max(base,want));
+  }
+  camera.updateProjectionMatrix();
 }
 applyUiScale();
+applyCamera();
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(pickPixelRatio());
 renderer.setSize(innerWidth,innerHeight);
@@ -181,6 +330,20 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.
 app.appendChild(renderer.domElement);
 const controls=new OrbitControls(camera,renderer.domElement);
 controls.target.set(0,1.0,15);controls.enableDamping=true;
+// 视角约束：只挡住「能看到车底」和「缩进车身」两种极端，其余全部放开。
+// 之前 minDistance=6 / maxDistance=70 / 极角 0.22~88.85° / target 夹 y≤4、z≤50，
+// 四个方向都顶得很死，实际手感就是「拖不动、拖了又被弹回去」。
+controls.minPolarAngle=0.10;                    // 允许接近正上方俯视
+controls.maxPolarAngle=Math.PI/2-0.004;         // ≈89.77°，接近水平；仍保证相机在 target 上方
+controls.minDistance=5;                         // 只挡贴进车身
+controls.maxDistance=140;                       // 想拉远看全场景也行
+controls.screenSpacePanning=false;              // 平移沿地面走，高度不变
+controls.enablePan=true;
+controls.rotateSpeed=1.0;
+controls.zoomSpeed=1.2;
+// 用户手动动过视角后，窗口尺寸变化不再自动重置构图（见 relayout）
+let userMoved=false;
+controls.addEventListener('start',()=>{userMoved=true;});
 
 /* ============================================================
    1. 光照
@@ -582,11 +745,19 @@ const SR={
   HOLD_MS:1500,            // 保活窗口：此期间完全不降透明
   FADE_MS:2200,            // 整层隐藏
   OBJ_FAR:95, OBJ_NEAR:-14,
-  LANE_X0:-10, LANE_STEP:1.0, LANE_N:56,   // -10 m ~ +45 m，56 个采样点
-  // 车道高阶系数增益：0 = 只用 c0（直线带，默认，与历来观感一致）。
-  // 仪表 get_host_elane_order_param_1/2/3 的物理量纲未标定（原厂还要乘材质系数），
-  // 所以不猜默认值；现场用 __SR.setLaneGain(x) 或 ?gain= 试出合适值后再改这里。
-  LANE_GAIN:0,
+  LANE_X0:-10, LANE_STEP:1.0, LANE_N:261,  // -10 m ~ +250 m（远端切线外推，端点贴近地平线，不会在半空断掉）
+  // 三次曲线只信到 45 m：再远三次项会指数放大，线会甩到路外。
+  // 45 m 之后改用「末端切线直线外推」——方向对、不会发散，看起来就是顺着走势延长。
+  LANE_CURVE_MAX:45,
+  // 车道高阶系数增益（Lane Order，仪表 LO 行 = c1,c2,c3，四条线共用）：
+  //   'auto' = 仪表值直接用，只在"有效长度处偏移超过 LO_FAR_MAX"时等比压缩（默认）
+  //   数字   = 固定增益
+  //   0      = 关闭，只用 c0 画直线带
+  // 仪表 get_host_elane_order_param_1/2/3 就是 c1/c2/c3（1/m、1/m²、1/m³），
+  // 单位是米制，所以不需要猜量纲。旧版的 10^k 档位对齐会把缓弯放大十倍、
+  // 而且被异常帧带偏后会长期粘住，已废弃。
+  LANE_GAIN:'auto',
+  LO_FAR_MAX:8,     // 有效长度处的横向偏移上限（米），超过就等比压缩
   MOCK_HZ:20,
   LANE_IDS:['ll','l','r','rr'],
   LANE_HW:{ll:0.115,l:0.10,r:0.10,rr:0.115},
@@ -628,11 +799,23 @@ function buildTarget(slot,type){
 }
 
 // --- 5.2 车道线（4 条，按 c0 横向偏移，带状 BufferGeometry）---
+// 采样分两段：
+//   -10 ~ 45 m：每 1 m，直接用仪表 LO 的三次曲线（s<0 按 0 处理，车后是竖直线）；
+//   45 m 以后：按 45 m 处的曲率做圆弧积分，弧长步长 4 m。
+// 关键改动：远端**不再**用末端切线直线外推。切线外推方向虽然稳，但曲率恒为 0，
+// 弯道上远端会被画成一条明显偏外的直线，与实际曲率对不上（用户反馈的第三个问题）。
+const CUTZ=SR.LANE_CURVE_MAX;
+const PRE_Z=(()=>{const a=[];for(let z=SR.LANE_X0;z<=CUTZ;z+=1)a.push(z);return a;})();
+const PRE_N=PRE_Z.length;
+// 远端预测段长度。原来 208 m（52 点）确实预测过头：仪表只保证 45 m 内是实测，
+// 之后全是外推，画越长越像"编"出来的。收到 96 m（24 点），总长 141 m。
+const FAR_N=24, FAR_STEP=4;
+const LANE_NPT=PRE_N+FAR_N;
 const laneMesh={};
 for(const id of SR.LANE_IDS){
-  const pos=new Float32Array(SR.LANE_N*2*3);
+  const pos=new Float32Array(LANE_NPT*2*3);
   const idx=[];
-  for(let i=0;i<SR.LANE_N-1;i++){
+  for(let i=0;i<LANE_NPT-1;i++){
     const a=i*2,b=i*2+1,c=(i+1)*2,d=(i+1)*2+1;
     idx.push(a,b,c, b,d,c);
   }
@@ -648,34 +831,219 @@ for(const id of SR.LANE_IDS){
   srRoot.add(mesh);
   laneMesh[id]={mesh:mesh,geo:geo,mat:mat,hw:SR.LANE_HW[id]};
 }
-function updateLane(id,c0,status,order){
+/* ---- 车道线稳定性：量纲对齐 → 物理量滤波 → 远端圆弧 ----
+   仪表 LO（Lane Order，c1,c2,c3，四条线共用）量纲未标定、逐帧抖动、偶尔整帧为 0。
+
+   旧做法在系数层面做 EMA，但每次都要重新判断量纲增益 g；g 在临界值附近会
+   在 1 和 10 之间跳档，整条线被瞬间放大/缩小十倍 —— 这是「乱甩」的主因。
+   新做法：
+     1) 量纲档位带滞回：定下 10^k 后，只有「对齐后偏移 <0.01 或 >100 m」才重新定档，
+        临界抖动不再换档；
+     2) 对齐到米制后，在 45 m 处横向偏移 o45 上做时间常数低通 + 按真实时间限速；
+     3) 整帧为 0 时先保持 LO_HOLD_MS，再用 LO_FADE_MS 线性缩到 0，不是突然全直；
+     4) 远端按 45 m 处曲率做圆弧积分，累计转角有预算，转够就顺着切向走。
+*/
+const LO_TAU=260;         // 系数级 EMA 时间常数（ms），20 Hz 下约 5 帧
+const LO_LEN_TAU=400;     // 有效长度 L 的平滑时间常数：停车 LL=15、起步瞬间跳到 45，
+                          // L 突变会让 xL 在系数还没跟上时被放大到上限，看起来像甩一下
+const LO_HOLD_MS=1200;    // LO 整帧为 0 时的保持时长
+const LO_FADE_MS=700;     // 保持结束后线性衰减到 0 的时长
+const LO_KAPPA_MAX=1/15;  // 曲率上限（R ≥ 15 m），防止三次项给出绕圈的曲率
+const LO_TURN_MAX=0.55;   // 远端累计转角预算 ≈ 31.5°。原来 51.6° 太贪，
+                          // 弯道远端会明显甩得比实际更夸张
+
+let loF=null;             // 滤波后的 c1,c2,c3
+let loSeen=0, loLastAt=0, loL=0;
+
+/* 绘制计划：数据段画到哪里、预测段延伸到哪。
+   仪表 LL（host_elane_line_*）实测是准确的"数据有效长度"：
+   停车/近距 15 m，跟车 60~80 m，开阔路段 150 m 以上。
+   所以：0~LL 用仪表的三次曲线（这段是真值，照原车模型画），
+        LL 之后才做预测延伸，延伸长度按曲率给（越弯越短），12~42 m。
+   预测起点是准的，延伸一点没关系；无条件拉到 141 m 才是"过头"。 */
+const PRED_MIN=12, PRED_MAX=42;
+function predLen(kap){
+  const a=Math.abs(kap);
+  if(a<1e-6) return PRED_MAX;              // 直路：多推一点
+  return Math.max(PRED_MIN,Math.min(PRED_MAX,0.33/a));   // R*0.33：R=127→42，R=60→20，R=36→12
+}
+function laneDrawPlan(len,kap){
+  const C=SR.LANE_CURVE_MAX;
+  const CMAX=C+FAR_N*FAR_STEP;             // 顶点数决定的硬上限 141 m
+  const dataEnd=Math.max(10,Math.min((len>0&&isFinite(len))?len:C,CMAX));
+  const end=Math.min(CMAX,dataEnd+predLen(kap));
+  return {dataEnd:dataEnd,end:end};
+}
+
+// 统一出口：把画线要用的量一次算齐。L 是显示用的有效长度（仪表 LL）。
+function gainOut(k1,k2,k3,g,xL,kap,L,zero){
+  return {g:g,k1:k1,k2:k2,k3:k3,xL:xL,len:L,kap:kap,auto:true,zero:!!zero};
+}
+
+/* LO 处理。
+   仪表 LO 是 c1/c2/c3（1/m、1/m²、1/m³ 量纲），四条线共用，本来就是米制，
+   不需要"猜量纲"——之前的 10^k 档位对齐反而把缓弯放大了十倍，而且一旦被
+   异常帧带偏就长期粘住（实车 ×100 → 远端恒定 8 m 那次）。
+
+   现在只做三件事：
+     1) 系数级 EMA（与参考长度无关，避免 LL 变化时偏移跳变）；
+     2) 在**当前有效长度 L 上**评估偏移 xL，超 8 m 才等比压缩 —— 用 45 m 评估
+        会在停车（LL=15 m）时算出 17.9 m 的假偏移，进一步把系数压没了；
+     3) 整帧为 0 时保持 LO_HOLD_MS 再线性衰减。
+   不做变化率限速：系数 EMA 已经是主要平滑手段，再加限速会让线追不上真值。
+*/
+function laneGain(order,len){
+  const o=order||[0,0,0];
+  const c=[+o[0]||0,+o[1]||0,+o[2]||0];
+  const C=SR.LANE_CURVE_MAX;
+  const now=performance.now();
+  const dt=loLastAt?Math.max(1,Math.min(250,now-loLastAt)):50;
+  loLastAt=now;
+  // 参考长度：有 LL 就用（夹到 5~45 m），否则退回 45 m。
+  // 再做一次时间常数平滑 —— 停车 LL=15、起步瞬间跳到 45，L 突变会让 xL 在
+  // 系数还没跟上的间隙被放大到 LO_FAR_MAX，看起来就是起步那一下甩。
+  const Lraw=Math.max(5,Math.min(C,(len>0&&isFinite(len))?len:C));
+  if(!loL) loL=Lraw;
+  else loL+=(Lraw-loL)*(1-Math.exp(-dt/LO_LEN_TAU));
+  const L=loL;
+  const isZero=Math.abs(c[0])<1e-9&&Math.abs(c[1])<1e-9&&Math.abs(c[2])<1e-9;
+  const fixed=(SR.LANE_GAIN!=='auto'&&isFinite(+SR.LANE_GAIN))?+SR.LANE_GAIN:null;
+
+  if(isZero){
+    if(loF&&fixed==null){
+      const age=now-loSeen;
+      if(age<LO_HOLD_MS) return gainOut(loF[0],loF[1],loF[2],1,0,0,Lraw);
+      const k=1-(age-LO_HOLD_MS)/LO_FADE_MS;
+      if(k>0) return gainOut(loF[0]*k,loF[1]*k,loF[2]*k,1,0,0,Lraw);
+    }
+    loF=null;
+    return gainOut(0,0,0,0,0,0,Lraw,true);
+  }
+  loSeen=now;
+
+  // 1) 系数级 EMA
+  if(!loF) loF=c.slice();
+  else{
+    const al=1-Math.exp(-dt/LO_TAU);
+    for(let i=0;i<3;i++) loF[i]+=(c[i]-loF[i])*al;
+  }
+  let k1=loF[0],k2=loF[1],k3=loF[2];
+  let g=1;
+  if(fixed!=null){ g=fixed; k1*=g; k2*=g; k3*=g; }
+
+  // 2) 在平滑后的有效长度上评估，超上限等比压缩（形状不变）
+  let xL=k1*L+k2*L*L+k3*L*L*L;
+  if(Math.abs(xL)>SR.LO_FAR_MAX&&Math.abs(xL)>1e-9){
+    const r=SR.LO_FAR_MAX/Math.abs(xL);
+    k1*=r;k2*=r;k3*=r;g*=r;xL*=r;
+    loF[0]=k1;loF[1]=k2;loF[2]=k3;
+  }
+  let kap=2*k2+6*k3*L;
+  if(kap>LO_KAPPA_MAX) kap=LO_KAPPA_MAX;
+  else if(kap<-LO_KAPPA_MAX) kap=-LO_KAPPA_MAX;
+  return gainOut(k1,k2,k3,g,xL,kap,Lraw);
+}
+
+
+function updateLane(id,c0,status,lg,len){
   const L=laneMesh[id];if(!L)return;
   if(!status){L.mesh.visible=false;return;}
   // c0 是每线独立的横向偏移；c1/c2/c3 是四条线共用的高阶系数（LO 行），
-  // 只有 LANE_GAIN 非 0 时才参与，公式 x(s) = c0 + c1·s + c2·s² + c3·s³（s 只取前方 ≥0 段）。
-  const g=SR.LANE_GAIN||0;
-  const k1=g?(order&&order[0]||0)*g:0, k2=g?(order&&order[1]||0)*g:0, k3=g?(order&&order[2]||0)*g:0;
+  // 公式 x(s) = c0 + c1·s + c2·s² + c3·s³（s 只取前方 ≥0 段）。
+  const k1=lg?lg.k1:0, k2=lg?lg.k2:0, k3=lg?lg.k3:0;
+  const kap=lg?lg.kap:0;
   const p=L.geo.attributes.position;
-  for(let i=0;i<SR.LANE_N;i++){
-    const zM=SR.LANE_X0+i*SR.LANE_STEP;
-    const s=zM>0?zM:0;
-    const off=c0 + k1*s + k2*s*s + k3*s*s*s;
-    p.setXYZ(i*2, off-L.hw, SR.H, zM);
-    p.setXYZ(i*2+1, off+L.hw, SR.H, zM);
+
+  // 数据段画到 LL，预测段再往外接一段（见 laneDrawPlan）
+  const plan=laneDrawPlan(len,kap);
+  const dataEnd=plan.dataEnd, end=plan.end;
+  const C=SR.LANE_CURVE_MAX;
+  let i=0, lx=c0, lz=0, z=SR.LANE_X0;
+
+  // 数据段 -10 ~ dataEnd：仪表给出的三次曲线形状。
+  // 45 m 内 1 m 一个点（近处要顺），之后 4 m 一个点（省顶点）。
+  // 注意 s 直接取 z，允许负值：车后那段（z<0）是仪表没有数据的区域，
+  // 以前硬截成 s=0 会让它退化成一根竖直的线，和前方在车尾处折成角。
+  // 现在按同一条三次曲线反向延伸，整条线天然 C1 连续。
+  while(z<=dataEnd+1e-6&&i<LANE_NPT){
+    const s=z;
+    const off=c0+k1*s+k2*s*s+k3*s*s*s;
+    // 三次项在远端会发散，横向跑太远就没有意义了，直接截断
+    if(Math.abs(off)>60) break;
+    p.setXYZ(i*2, off-L.hw, SR.H, z);
+    p.setXYZ(i*2+1, off+L.hw, SR.H, z);
+    lx=off; lz=z; i++;
+    z+=(z<C?1:FAR_STEP);
+  }
+
+  // 预测段 lz ~ end：从数据终点的位置/斜率/曲率接着做圆弧积分
+  if(end>lz+0.4&&i<LANE_NPT){
+    const s0=lz>0?lz:0;
+    let s=lz, off=lx;
+    let th=Math.atan(k1+2*k2*s0+3*k3*s0*s0);
+    let kk=2*k2+6*k3*s0;
+    if(kk>LO_KAPPA_MAX) kk=LO_KAPPA_MAX; else if(kk<-LO_KAPPA_MAX) kk=-LO_KAPPA_MAX;
+    let zz=s;
+    while(zz<end-0.2&&i<LANE_NPT){
+      const ds=Math.min(FAR_STEP,end-zz);
+      th+=kk*ds;
+      if(th>LO_TURN_MAX) th=LO_TURN_MAX; else if(th<-LO_TURN_MAX) th=-LO_TURN_MAX;
+      off+=Math.sin(th)*ds;
+      zz+=Math.cos(th)*ds;
+      p.setXYZ(i*2, off-L.hw, SR.H, zz);
+      p.setXYZ(i*2+1, off+L.hw, SR.H, zz);
+      lx=off; lz=zz; i++;
+    }
+  }
+
+  // 兜底：剩余顶点退化到终点，避免留在原点戳出一条竖线
+  for(;i<LANE_NPT;i++){
+    p.setXYZ(i*2, lx-L.hw, SR.H, lz);
+    p.setXYZ(i*2+1, lx+L.hw, SR.H, lz);
   }
   p.needsUpdate=true;
-  L.geo.computeBoundingSphere();
+  // 不再每帧 computeBoundingSphere：mesh.frustumCulled 已为 false，用不到它；
+  // 每帧 4 条线各重算一次包围球是白扔的 CPU。
   L.mesh.visible=true;
 }
+// 每线横向偏移（c0）也做轻滤波：仪表 c0 抖动会让整条线左右横跳
+const C0_ALPHA=0.28;      // 原来 0.45，20 Hz 下时间常数只有约 2 帧，抖动照透
+const c0Filt={};
+function smoothC0(id,v){
+  if(!isFinite(v)) return 0;
+  const p=c0Filt[id];
+  if(p==null){ c0Filt[id]=v; return v; }
+  const nv=p*(1-C0_ALPHA)+v*C0_ALPHA;
+  c0Filt[id]=nv;
+  return nv;
+}
+
 function updateLanes(lines,order){
   const map={};
   for(const l of (lines||[]))map[l.id]=l;
+  // 参考长度取本帧最长的那条有效线：LO 的偏移必须在"实际画到的长度"上评估，
+  // 否则停车（LL=15 m）时用 45 m 算会得到 17.9 m 的假偏移，把系数压没了。
+  let maxLen=0;
   for(const id of SR.LANE_IDS){
     const l=map[id];
-    if(!l){laneMesh[id].mesh.visible=false;continue;}
-    const c0=(l.coeff&&isFinite(l.coeff[0]))?(l.coeff[0]/1000):0;   // 帧内 c0 为 mm
-    updateLane(id,c0,(l.status|0)>0,order);
+    if(l&&(l.status|0)>0) maxLen=Math.max(maxLen,+l.len||0);
   }
+  const lg=laneGain(order,maxLen);
+  lastLaneGain=lg;
+  // 记录本帧最长一条线画到哪里，面板直接显示，便于现场核对"预测有没有过头"
+  let pmax=0, dmax=0;
+  for(const id of SR.LANE_IDS){
+    const l=map[id];
+    if(!l){laneMesh[id].mesh.visible=false;delete c0Filt[id];continue;}
+    const raw=(l.coeff&&isFinite(l.coeff[0]))?(l.coeff[0]/1000):0;   // 帧内 c0 为 mm
+    const ln=+l.len||0;
+    if((l.status|0)>0){
+      const plan=laneDrawPlan(ln,lg.kap);
+      pmax=Math.max(pmax,plan.end); dmax=Math.max(dmax,plan.dataEnd);
+    }
+    updateLane(id,smoothC0(id,raw),(l.status|0)>0,lg,ln);
+  }
+  predEnd=pmax; dataEndMax=dmax;
 }
 
 // --- 5.3 锥桶槽位（8295 平台 C1..C5 恒 0，默认隐藏）---
@@ -703,6 +1071,30 @@ function updateCones(list){
   for(const s of SR.CONE_SLOTS)if(!seen[s])conePool[s].visible=false;
 }
 
+// 目标车朝向：取该车纵向位置处车道线的切向角（度）。
+//
+// 仪表不下发朝向（V7..V11 的第 5 个字段恒为 0），原车的做法是按识别到的
+// 车道曲率给对象车赋一个角度。这里用与车道线绘制完全相同的系数求导：
+//   off(s) = c0 + k1·s + k2·s² + k3·s³   →   tanθ = k1 + 2·k2·s + 3·k3·s²
+// c0 只是横向平移、不影响斜率，所以四条车道在同一纵向位置的朝向一致，
+// 用哪条线算都一样。
+// 超过数据段（LL）后，沿末端曲率继续累积航向，与远端圆弧外推保持连续。
+function laneHeadingDeg(sM){
+  const lg=lastLaneGain;
+  if(!lg) return 0;
+  const end=Math.max(1,dataEndMax||lg.len||SR.LANE_CURVE_MAX);
+  const s=Math.max(0,Math.min(end,sM));
+  const d=lg.k1+2*lg.k2*s+3*lg.k3*s*s;
+  let yaw=Math.atan(d);
+  if(sM>end){
+    let kap=2*lg.k2+6*lg.k3*end;
+    if(kap>LO_KAPPA_MAX) kap=LO_KAPPA_MAX;
+    else if(kap<-LO_KAPPA_MAX) kap=-LO_KAPPA_MAX;
+    yaw+=kap*(sM-end);
+  }
+  return yaw*180/Math.PI;
+}
+
 // --- 5.4 目标物更新（哨兵/范围过滤 → 槽位摆放）---
 function updateObjects(list){
   const seen={};
@@ -715,7 +1107,12 @@ function updateObjects(list){
     if(xM<SR.OBJ_NEAR||xM>SR.OBJ_FAR)continue;     // 超出可见范围
     if(pool.type!==o.type)buildTarget(o.slot,o.type|0);
     pool.g.position.set(yM,0,xM);
-    pool.g.rotation.y=(o.angle?o.angle*Math.PI/180:0);
+    // 朝向：仪表给了就用仪表的，没给就按车道曲率算（原车也是这么做的）
+    const tgt=(o.angle&&Math.abs(o.angle)>0.01)?o.angle:laneHeadingDeg(xM);
+    // 每车独立 EMA：曲率抖动时车头不会跟着抽
+    if(pool.yaw==null) pool.yaw=tgt;
+    else pool.yaw+=(tgt-pool.yaw)*0.25;
+    pool.g.rotation.y=pool.yaw*Math.PI/180;
     pool.g.visible=true;seen[o.slot]=1;
   }
   for(const s of SR.OBJ_SLOTS)if(!seen[s])objPool[s].g.visible=false;
@@ -725,7 +1122,8 @@ function updateObjects(list){
 makeSedan(0,SEDAN.WB,true);
 
 // --- 5.6 保活 / 渐隐 ---
-let lastFrameAt=0,frameCount=0,lastFrame=null,curFade=1;
+let lastFrameAt=0,frameCount=0,lastFrame=null,curFade=1,lastLaneGain=null,predEnd=0,dataEndMax=0;
+let hzT0=performance.now(),hzN0=0,hzVal=0;   // 数据帧率统计
 function computeFade(now){
   if(!lastFrameAt)return 0;
   const age=now-lastFrameAt;
@@ -756,12 +1154,17 @@ window.__SR={
   VERSION:'sr-live/1.0',
   SCHEMA:SR.SCHEMA,
   ingest:function(f){return ingest(f,false);},
-  /** 车道高阶系数增益：0=直线带（默认）。现场先用小值试，如 0.5 / 1 / 2 */
+  /** 车道高阶系数增益：'auto'=仪表值直接用（超限才压缩）；数字=固定倍率；0=直线带 */
   setLaneGain:function(g){
-    SR.LANE_GAIN=isFinite(+g)?+g:0;
+    if(g==='auto'||g===true) SR.LANE_GAIN='auto';
+    else SR.LANE_GAIN=isFinite(+g)?+g:0;
+    // 切档顺便重置滤波状态，否则旧系数会继续套在新模式上
+    loF=null; loLastAt=0; loL=0;
     if(lastFrame) updateLanes(lastFrame.lane&&lastFrame.lane.lines,lastFrame.order);
     return SR.LANE_GAIN;
   },
+  /** 当前生效的增益明细（调试用） */
+  laneGain:function(){return lastLaneGain;},
   /** 看仪表给的高阶系数原值（判断量级用） */
   order:function(){return (lastFrame&&lastFrame.order)||[0,0,0];},
   ingestText:function(t){try{return ingest(JSON.parse(t),false);}catch(e){return false;}},
@@ -777,7 +1180,15 @@ window.__SR={
       source:mockOn?'mock':'live'
     };
   },
-  setMock:function(v){setMock(!!v);return mockOn;}
+  setMock:function(v){setMock(!!v);return mockOn;},
+  /** 当前相机状态（现场排查视角问题用） */
+  view:function(){
+    return {pos:camera.position.toArray(),tgt:controls.target.toArray(),moved:userMoved,
+      polar:+(controls.getPolarAngle()*180/Math.PI).toFixed(1),
+      dist:+camera.position.distanceTo(controls.target).toFixed(1)};
+  },
+  /** 强制走一遍重排（用来验证 resize 会不会覆盖用户视角） */
+  forceRelayout:function(){lastW=0;lastH=0;relayout('force');return {w:innerWidth,h:innerHeight};}
 };
 
 // 原生（APK）接收端状态回显：由 SrTcpReceiver 经 evaluateJavascript 推入
@@ -813,20 +1224,25 @@ function mockFrame(){
     objs.push({slot:11,x:16000+(phase-15)*800,y:-4200,angle:0,type:1,color:0});
   }
 
-  // 车道线：当前仪表只给 c0（mm）；左正（y 轴朝左）
+  // 车道线：四条线共用高阶系数（LO），c0 各自独立（mm）；左正（y 轴朝左）
+  // len 是仪表 LL 给的有效长度，演示里取 75 m —— 预测段只画到 75 m，不再硬拉到 141 m
   const wob=140*Math.sin(t*0.07);
   const lanes=[
-    {id:'ll',status:1,lineType:1,coeff:[5250+wob,0,0,0]},
-    {id:'l', status:1,lineType:1,coeff:[1750+wob*0.6,0,0,0]},
-    {id:'r', status:1,lineType:1,coeff:[-1750+wob*0.6,0,0,0]},
-    {id:'rr',status:1,lineType:1,coeff:[-5250+wob,0,0,0]}
+    {id:'ll',status:1,lineType:1,len:75,coeff:[5250+wob,0,0,0]},
+    {id:'l', status:1,lineType:1,len:75,coeff:[1750+wob*0.6,0,0,0]},
+    {id:'r', status:1,lineType:1,len:75,coeff:[-1750+wob*0.6,0,0,0]},
+    {id:'rr',status:1,lineType:1,len:75,coeff:[-5250+wob,0,0,0]}
   ];
 
   return {
     schema:SR.SCHEMA, ts_recv_ms:Date.now(), valid:true, src:'mock',
     ego:{speed_kmh:+speed.toFixed(1),yaw_deg:0},
     lane:{lines:lanes,points:null},
-    order:[0,0,0],
+    // 演示曲率：45 m 处左移约 3.33 m，45 m 处曲率对应 R≈417 m。
+    // 45 m 之前是仪表三次曲线的形状，之后是按同一曲率做的圆弧积分 ——
+    // 两者在 45 m 处位置/斜率/曲率都连续，正好用来目视检查
+    // 「远端预测曲率有没有跟近端走势一致」。原来只给 c1，曲率恒 0，看不出效果。
+    order:[0.02,0.0012,0],
     objects:objs,
     cones:[],                      // 8295 平台锥桶恒 0，保持空
     traffic:{},speed:+speed.toFixed(1),errors:[]
@@ -838,6 +1254,7 @@ function mockTick(){
 }
 function setMock(on){
   mockOn=on;
+  lsSet('mock',on?'1':'0');
   if(mockTimer){clearInterval(mockTimer);mockTimer=null;}
   if(on){mockT0=performance.now();mockTick();mockTimer=setInterval(mockTick,1000/SR.MOCK_HZ);}
   const b1=document.getElementById('btnSrcMock'),b2=document.getElementById('btnSrcLive');
@@ -849,18 +1266,44 @@ function setMock(on){
    ============================================================ */
 const bShow=document.getElementById('btnShow'),bDrive=document.getElementById('btnDrive');
 function setView(v){
+  viewMode=v;
+  userMoved=false;                      // 显式点视角按钮 = 恢复自动构图
+  lsSet('view',v);
   const show=v==='show';
   bShow.classList.toggle('on',show);bDrive.classList.toggle('on',!show);
-  if(show){camera.fov=44;camera.position.set(-13,12,-11);controls.target.set(0,0,24);}
-  else{camera.fov=30;camera.position.set(0,4.8,-13.6);controls.target.set(0,1.0,15);}
-  camera.updateProjectionMatrix();
+  const a=Math.max(0.2,innerWidth/innerHeight);
+  if(show){
+    camera.position.set(-13,12,-11);controls.target.set(0,0,24);
+  }else if(a<1.1){
+    // 竖长条（1/3 屏）：相机抬高、目标压低，把天空占比从 ~35% 压到 ~20%
+    camera.position.set(0,4.8,-10.8);controls.target.set(0,0.5,12.5);
+  }else{
+    camera.position.set(0,3.6,-12.2);controls.target.set(0,0.85,16.5);
+  }
+  applyCamera();
+  if(controls&&controls.update)controls.update();
 }
 bShow.onclick=()=>setView('show');bDrive.onclick=()=>setView('drive');
+
+// 窗口尺寸自控：车机桌面的应用列表浮层（appList，图层 41000）会盖住同一区域的
+// 普通应用窗口（21000），系统分屏拖拽时容易只显示 starting window 图标。
+// 这里直接改窗口属性，不依赖系统拖拽。
+(function(){
+  const w13=document.getElementById('btnWin13'), wf=document.getElementById('btnWinFull');
+  const call=(mode)=>{
+    let ok=false;
+    try{ if(window.SRScreen&&window.SRScreen.setWindowFraction){ window.SRScreen.setWindowFraction(mode); ok=true; } }catch(e){}
+    if(window.console) console.log('[sr] window -> '+mode+(ok?'':' (无原生桥)'));
+  };
+  if(w13) w13.onclick=()=>call('third');
+  if(wf) wf.onclick=()=>call('full');
+})();
 
 const bSoft=document.getElementById('btnSoft'),bNight=document.getElementById('btnNight');
 let envMode='soft';
 function setEnv(mode){
   envMode=mode;
+  lsSet('env',mode);
   document.body.classList.toggle('day',mode==='soft');
   bSoft.classList.toggle('on',mode==='soft');bNight.classList.toggle('on',mode==='night');
   contactMeshes.forEach(m=>{m.material.opacity=(mode==='soft'?m.userData.soft:m.userData.night);});
@@ -868,23 +1311,25 @@ function setEnv(mode){
   const sh=srFadeMats.find(x=>x.m===srShadowMat);if(sh)sh.o=srShadowMat.opacity;
   if(mode==='soft'){
     scene.background=skyTex;
-    scene.fog=new THREE.FogExp2(0xc2ccd6,0.0125);
+    scene.fog=FOG_ON?new THREE.FogExp2(0xc2ccd6,0.0125):null;
     groundSoft.visible=true;groundNight.visible=false;
     key.intensity=1.7;rim.intensity=0.45;fill.intensity=0.4;amb.intensity=0.65;
     renderer.toneMappingExposure=1.0;
   }else{
     scene.background=nightSkyTex;
-    scene.fog=new THREE.FogExp2(0x14305f,0.0075);
+    scene.fog=FOG_ON?new THREE.FogExp2(0x14305f,0.0075):null;
     groundSoft.visible=false;groundNight.visible=true;
     key.intensity=2.4;rim.intensity=0.7;fill.intensity=0.3;amb.intensity=0.35;
     renderer.toneMappingExposure=1.0;
   }
 }
 bSoft.onclick=()=>setEnv('soft');bNight.onclick=()=>setEnv('night');
-setEnv('soft');
+setEnv(lsGet('env')==='night'?'night':'soft');
 const Q=new URLSearchParams(location.search);
 if(Q.has('night'))setEnv('night');
+setView('drive');                       // 初始化站位（窄屏会自动切竖屏构图）
 if(Q.get('view')==='show')setView('show');
+else if(Q.get('view')===null&&lsGet('view')==='show')setView('show');
 
 document.getElementById('btnSrcMock').onclick=()=>setMock(true);
 document.getElementById('btnSrcLive').onclick=()=>setMock(false);
@@ -906,33 +1351,84 @@ function stat(){
   return {avg:frames.reduce((a,b)=>a+b,0)/n,
     p95:s[Math.min(n-1,Math.floor(n*0.95))],n:n};
 }
+// 面板上的 LO 一行：原值 + 当前生效的增益 + 远端偏移（单位随量级判断）
+function laneInfoText(){
+  const lg=lastLaneGain;
+  const o=(lastFrame&&lastFrame.order)||[0,0,0];
+  const rawTxt=o.map(v=>(+v||0)).map(v=>{
+    const a=Math.abs(v);
+    if(a===0) return '0';
+    if(a>=0.01) return v.toFixed(3);
+    if(a>=0.000001) return v.toFixed(6);
+    return v.toExponential(2);
+  }).join(', ');
+  if(!lg) return '<span class="warn">尚未收到帧</span>';
+  if(lg.zero) return rawTxt+'　<span class="warn">仪表 LO 全 0，无法产生曲率</span>';
+  if(!lg.g) return rawTxt+'　<span class="warn">增益 0（直线带）</span>';
+  // 有效长度处的偏移与等效转弯半径：现场对比"预测曲率 vs 实际曲率"就看这两个数
+  const rad=Math.abs(lg.kap)>1e-6?('R≈'+Math.round(1/Math.abs(lg.kap))+' m'):'直';
+  const dirTxt=Math.abs(lg.kap)<1e-6?'':(lg.kap>0?'左':'右');
+  const gTxt=Math.abs(lg.g-1)<1e-3?'':'　×'+lg.g.toFixed(2);
+  return rawTxt+gTxt+(lg.auto?' <span class="on">自动</span>':'')
+    +' → '+Math.round(lg.len)+' m 处 '+lg.xL.toFixed(2)+' m　'+dirTxt+rad
+    +'　数据 '+Math.round(dataEndMax)+' → 画至 '+Math.round(predEnd)+' m';
+}
+
 function updateHud(){
   const now=performance.now();
   const f=computeFade(now);
   const st=stat();
   const info=renderer.info.render;
-  const src=mockOn?'模拟（离线 20Hz）':'等实车（7000）';
+  const src=mockOn?'模拟（离线 20Hz）'
+    :(lastFrameAt?'实车（7000）· 有帧':'实车（7000）· 等待中');
   const age=lastFrameAt?Math.round(now-lastFrameAt):-1;
   const frameStatus=(!lastFrameAt)
     ? '<span class="warn">尚未收到帧</span>'
     : (f<=0?'<span class="warn">已整层隐藏（超 2.2s 无帧）</span>':(f<1?'<span class="warn">渐隐中</span>':'<span class="on">保活</span>'));
 
+  // 数据帧率：每 1.5 s 统计一次累计帧增量
+  const hzDt=(now-hzT0)/1000;
+  if(hzDt>1.5){
+    hzVal=(frameCount-hzN0)/hzDt;
+    hzT0=now; hzN0=frameCount;
+  }
+  const hzTxt=hzVal>0?hzVal.toFixed(2)+' Hz':'—';
+  const dotCls=(!lastFrameAt||f<=0)?'off':(f<1?'fade':'on');
+  const stateShort=(!lastFrameAt)?'无帧':(f<=0?'无帧（已隐藏）':(f<1?'渐隐':'保活'));
+  const liveN=Object.keys(laneMesh).filter(k=>laneMesh[k].mesh.visible).length;
+
+  // 数据源按钮文案跟着真实状态走。
+  // 以前这个按钮写死"数据：等实车（7000）"，切到实车后只加高亮不改字，
+  // 已经有数据了还写着"等实车"，很容易被当成"还没连上"。
+  const bLive=document.getElementById('btnSrcLive');
+  if(bLive){
+    const want=mockOn?'数据：切到实车（7000）'
+      :(lastFrameAt?'数据：实车（运行中）':'数据：等实车（7000）');
+    if(bLive.textContent!==want) bLive.textContent=want;
+  }
+
   srBody.innerHTML=
-    '<b>SR 数据层 · SRFrame/v1</b><br>'+
-    '<span class="k">数据源</span> '+src+'<br>'+
-    '<span class="k">帧状态</span> '+frameStatus+'<br>'+
-    '<span class="k">累计帧</span> '+(lastFrame?frameCount:0)+
-      '　<span class="k">帧龄</span> '+(age<0?'—':age+' ms')+
-      '　<span class="k">fade</span> '+f.toFixed(2)+'<br>'+
-    '<span class="k">目标</span> '+visibleObjCount()+' / 5 槽　'+
-      '<span class="k">车道线</span> '+Object.keys(laneMesh).filter(k=>laneMesh[k].mesh.visible).length+' / 4<br>'+
-    '<span class="k">车速</span> '+(lastFrame&&lastFrame.ego?lastFrame.ego.speed_kmh+' km/h':'—')+
-      '　<span class="k">限速</span> '+(lastFrame&&lastFrame.speed?lastFrame.speed+' km/h':'—')+'<br>'+
-    '<span class="k">保活</span> '+SR.HOLD_MS+' ms　<span class="k">渐隐终点</span> '+SR.FADE_MS+' ms<br>'+
-    '<span class="k">原生接收</span> '+(hwStatus
-      ? ('端口 '+hwStatus.port+' · 连接 '+hwStatus.conns+' · 帧 '+hwStatus.frames+
-         (hwStatus.err?' · <span class="warn">'+hwStatus.err+'</span>':''))
-      : '未接入（浏览器预览）');
+    '<span class="dot '+dotCls+'"></span>'+(mockOn?'模拟':'实车')+' · '+stateShort+
+      '　'+(lastFrame?frameCount:0)+' 帧　'+hzTxt+'　'+visibleObjCount()+'/5 车　'+liveN+'/4 线<br>'+
+    '<span class="k">LO</span> '+laneInfoText()+
+    '<span class="more"><br><br>'+
+      '<b>SR 数据层 · SRFrame/v1</b><br>'+
+      '<span class="k">数据源</span> '+src+'<br>'+
+      '<span class="k">帧状态</span> '+frameStatus+'<br>'+
+      '<span class="k">累计帧</span> '+(lastFrame?frameCount:0)+
+        '　<span class="k">帧龄</span> '+(age<0?'—':age+' ms')+
+        '　<span class="k">fade</span> '+f.toFixed(2)+'<br>'+
+      '<span class="k">目标</span> '+visibleObjCount()+' / 5 槽　'+
+        '<span class="k">车道线</span> '+liveN+' / 4<br>'+
+      '<span class="k">车速</span> '+(lastFrame&&lastFrame.ego?lastFrame.ego.speed_kmh+' km/h':'—')+
+        '　<span class="k">限速</span> '+(lastFrame&&lastFrame.speed?lastFrame.speed+' km/h':'—')+'<br>'+
+      '<span class="k">保活</span> '+SR.HOLD_MS+' ms　<span class="k">渐隐终点</span> '+SR.FADE_MS+' ms<br>'+
+      '<span class="k">原生接收</span> '+(hwStatus
+        ? ('端口 '+hwStatus.port+' · 连接 '+hwStatus.conns+' · 帧 '+hwStatus.frames+
+           (hwStatus.err?' · <span class="warn">'+hwStatus.err+'</span>':''))
+        : '未接入（浏览器预览）')+
+      '<br><span class="k" style="opacity:.6">点面板收起</span>'+
+    '</span>';
 
   perfBody.innerHTML=
     '<b>渲染 · 当前配置</b><br>'+
@@ -951,6 +1447,15 @@ function animate(){
   const now=performance.now(),dt=now-last;last=now;
   if(dt<400)frames.push(dt);
   if(frames.length>900)frames.shift();
+  // 兜底：平移不能把视点带到地面以下（否则等于看车底），也别拖到场景外。
+  // 放在 update() 之前 —— OrbitControls 会按 target 反算相机位置，
+  // 若在 update 之后改 target，下一帧又被拉回去，表现为抖动。
+  // 区间比原来宽得多：原来 y≤4 / z≤50 / x±14 四面都卡死，pan 一动就撞墙。
+  const tg=controls.target;
+  if(tg.y<0.10) tg.y=0.10;
+  else if(tg.y>8) tg.y=8;
+  if(tg.x<-40) tg.x=-40; else if(tg.x>40) tg.x=40;
+  if(tg.z<-40) tg.z=-40; else if(tg.z>160) tg.z=160;
   controls.update();
   renderer.render(scene,camera);
   if(now-reportAt>250){
@@ -959,12 +1464,62 @@ function animate(){
   }
 }
 animate();
-addEventListener('resize',()=>{
+// 统一的重排入口：窗口尺寸变了就重算 UI 缩放、相机与画布
+let lastW=0,lastH=0,lastAspect=0;
+function relayout(why){
+  // 切屏瞬间 WebView 可能返回 0 或旧值，除零会得到 NaN 投影矩阵（文档 3.2）
+  if(innerWidth<10||innerHeight<10) return;
+  if(innerWidth===lastW&&innerHeight===lastH) return;
+  lastW=innerWidth;lastH=innerHeight;
+  const sb=applySafeTop();
   applyUiScale();
-  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  // 尺寸变了要重算 fov 和画布，但**不覆盖**用户手动调好的视角。
+  // 之前这里无条件 setView()，任何一次 resize（状态栏、软键盘、分屏重排）
+  // 都会把相机弹回默认站位 —— 表现就是「视角调不动、一拖就回弹」。
+  //
+  // 但宽高比剧变必须重构图：车机启动瞬间 WebView 常是 800x1200（窄屏），
+  // 随后才变成 1600x1200 的分屏尺寸。窄屏站位在宽屏下相机会被推远一倍，
+  // 整个场景缩成一小块 —— 这种情况与「用户手调过的视角」不是一回事。
+  const a=innerWidth/Math.max(1,innerHeight);
+  const aspectJump=Math.abs(a-lastAspect)>0.3;
+  lastAspect=a;
+  applyCamera();
+  if(!userMoved||aspectJump) setView(viewMode);
   renderer.setPixelRatio(pickPixelRatio());
   renderer.setSize(innerWidth,innerHeight);
-});
+  if(window.console) console.log('[sr] relayout '+why+' '+innerWidth+'x'+innerHeight
+    +' u='+getComputedStyle(document.documentElement).getPropertyValue('--u').trim()
+    +' mode='+getScreenMode()+' safeTop='+sb.css+'px'
+    +' dpr='+(window.devicePixelRatio||1)
+    +' win='+(function(){try{return window.SRScreen?window.SRScreen.getWindowSize():'-';}catch(e){return '-';}})());
+}
+addEventListener('resize',()=>relayout('event'));
+
+// 车机 WebView 在 freeform 窗口缩放时可能既不重排也不派发 resize（Activity 声明了
+// configChanges）。ResizeObserver + 800ms 轮询双保险，代价只是比较两个整数。
+if(window.ResizeObserver){
+  try{ new ResizeObserver(()=>relayout('ro')).observe(document.documentElement); }catch(e){}
+}
+setInterval(()=>relayout('poll'),800);
+relayout('init');
+
+// 精简视图的交互：右上两枚小钮 + 点面板展开详情
+(function(){
+  const tools=document.getElementById('tools');
+  if(tools) tools.addEventListener('click',e=>e.stopPropagation());
+  const bp=document.getElementById('btnPerf');
+  if(bp) bp.onclick=()=>document.body.classList.toggle('showperf');
+  const bc=document.getElementById('btnCtrls');
+  if(bc) bc.onclick=()=>{
+    document.body.dataset.ctrlTouched='1';   // 记住用户意图，别被 resize 覆盖
+    document.body.classList.toggle('hidectrl');
+    lsSet('ctrl',document.body.classList.contains('hidectrl')?'0':'1');
+  };
+  const bu=document.getElementById('btnUi');
+  if(bu) bu.onclick=()=>document.body.classList.toggle('noui');
+  const pn=document.getElementById('panel');
+  if(pn) pn.onclick=()=>pn.classList.toggle('open');
+})();
 
 // 启动：默认进模拟（离线开发）；?mock=0 则等实车
 /* ============================================================
@@ -1015,7 +1570,16 @@ addEventListener('resize',()=>{
     },
     onAdb: function(t){
       var e=el('dpAdbState');
-      if(e){ e.textContent=t; e.style.color = (t.indexOf('已授权')===0) ? '#6fe3a4' : (t.indexOf('失败')===0?'#ff8a8a':''); }
+      var shown=t;
+      // "adbd 关闭了连接" = 车机拒绝了握手（未授权）。
+      // App 能做的只是发起连接和提交本机公钥，系统弹窗必须用户自己点，
+      // 所以这里把原因和出路讲清楚，而不是只报一句"失败"。
+      if(t.indexOf('失败')===0 && (t.indexOf('关闭了连接')>=0||t.indexOf('未授权')>=0)){
+        shown='未授权｜车机拒绝了 adb 握手。需要在车机「设置→开发者选项」打开 USB 调试，'+
+              '并在「允许 USB 调试」弹窗点允许；若始终没有弹窗，说明该车机未开放 adb 授权。'+
+              '不影响使用 —— 部署默认走 30510 通道。';
+      }
+      if(e){ e.textContent=shown; e.style.color = (t.indexOf('已授权')===0) ? '#6fe3a4' : (t.indexOf('失败')===0?'#ff8a8a':''); }
       log('[adb] '+t);
     },
     onDone: function(r){
@@ -1053,8 +1617,8 @@ addEventListener('resize',()=>{
 
   el('dpAdbBtn').onclick = ()=>{
     if(!hasNative) return;
-    el('dpAdbState').textContent = '请求中…（请在车机屏幕点「允许 USB 调试」）';
-    log('— 申请本地 adb 授权 —');
+    el('dpAdbState').textContent = '连接 127.0.0.1:5050…（若车机弹出「允许 USB 调试」请点允许）';
+    log('— 尝试连接本地 adb —');
     try{ window.SRNative.adbAuthorize(); }catch(e){ log('[adb] '+e); }
   };
 
@@ -1063,8 +1627,33 @@ addEventListener('resize',()=>{
   el('dpRestore').onclick = ()=>{ if(!hasNative||busy) return; save(); setBusy(true); log('— 一键还原 —'); window.SRNative.restore(); };
 })();
 
-if(Q.get('gain')!==null) window.__SR.setLaneGain(Q.get('gain'));
-if(Q.get('mock')==='0')setMock(false);else setMock(true);
+if(Q.get('gain')!==null) window.__SR.setLaneGain(Q.get('gain')==='auto'?'auto':Q.get('gain'));
+if(Q.get('mock')==='0') setMock(false);
+else if(lsGet('mock')==='0') setMock(false);
+else setMock(true);
+
+// 恢复“收起控制按钮列”的意图（窄屏用户手动收起过）
+if(lsGet('ctrl')==='0'){
+  document.body.dataset.ctrlTouched='1';
+  document.body.classList.add('hidectrl');
+}
+
+// 视角自检（?selftest=view）：模拟一次拖拽 + 一次强制重排，结果写到 title。
+// 用途：不用人工交互就能验证「拖过视角后 resize 不会把相机弹回默认」。
+if(Q.get('selftest')==='view'){
+  setTimeout(function(){
+    camera.position.set(3,2,-6); controls.target.set(1,0.4,8);
+    controls.dispatchEvent({type:'start'});
+    const before=window.__SR.view();
+    window.__SR.forceRelayout();
+    const after=window.__SR.view();
+    const ok=Math.abs(after.pos[0]-before.pos[0])<0.01&&Math.abs(after.tgt[2]-before.tgt[2])<0.01;
+    document.title='VIEWTEST '+(ok?'KEEP':'RESET');
+  },800);
+}
+
+// 心跳：拖窗口后从 logcat 能直接看到当前视口尺寸
+setInterval(()=>{ if(window.console) console.log('[sr] beat '+innerWidth+'x'+innerHeight); },5000);
 </script>
 </body>
 </html>

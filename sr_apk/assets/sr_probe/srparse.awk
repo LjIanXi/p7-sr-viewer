@@ -83,6 +83,9 @@ BEGIN {
 }
 
 END {
+  # 管道模式：gdbus 没给出内容（或全不匹配）时，不要输出一帧全 0 ——
+  # 那会被前端当成"没有目标/车道线"的有效帧。直接失败退出，保持上一帧。
+  if (length(RAW) == 0) exit 1
   print "T=" T
   print "G=" g("host_vcu_current_gearlev")
   print "S=" g("host_vcu_raw_car_speed")

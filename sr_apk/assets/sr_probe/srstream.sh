@@ -1,14 +1,15 @@
 #!/system/bin/sh
 # srstream.sh —— TCP 连接循环：仪表作为客户端主动连车机
 # 用法：srstream.sh [PEER_IP] [PORT] [PER_CONN] [MAX_CONN]
-#   默认 172.20.1.45 7000 100 0（0 = 不限连接数）
+#   默认 172.20.1.45 7000 0 0
+#   PER_CONN=0 表示长连接不断（消除每轮断连 + sleep 1 造成的约 1 s 空窗）
 SELF_DIR=$(cd "$(dirname "$0")" && pwd 2>/dev/null)
 [ -n "$SELF_DIR" ] || SELF_DIR=$(dirname "$0")
 [ -d "$SELF_DIR" ] || SELF_DIR=/data/sr
 DIR="$SELF_DIR"
 PEER=${1:-172.20.1.45}
 PORT=${2:-7000}
-PER=${3:-100}
+PER=${3:-0}
 MAXC=${4:-0}
 
 mkdir -p "$DIR/log" 2>/dev/null
@@ -50,11 +51,8 @@ c=0
 while : ; do
   c=$((c + 1))
   log "conn#$c start -> $PEER:$PORT"
-  n=0
-  while [ $n -lt $PER ]; do
-    sh "$DIR/srframe.sh" 2>/dev/null
-    n=$((n + 1))
-  done | $NC "$PEER" "$PORT"
+  # 一次 fork 连取 PER 帧（srframe.sh --loop），避免每帧都起一层 sh
+  sh "$DIR/srframe.sh" --loop "$PER" 2>/dev/null | $NC "$PEER" "$PORT"
   log "conn#$c end"
   [ "$MAXC" -gt 0 ] && [ "$c" -ge "$MAXC" ] && break
   sleep 1

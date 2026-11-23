@@ -59,7 +59,11 @@ public final class SrDeployer {
     /** 投送清单（顺序敏感：srframe 依赖 srparse） */
     public static final String[] FILES = {
             "srparse.awk", "srframe.sh", "srstream.sh", "srboot.sh",
-            "srwatch.sh", "srbootinstall.sh", "srbootuninstall.sh"
+            "srwatch.sh", "srbootinstall.sh", "srbootuninstall.sh",
+            // 事件驱动取数（P1 原型）：srmon.on 存在时 srboot 优先用这两个
+            "srmon.awk", "srmon.sh",
+            // 常驻取数（P2）：Go 交叉编译的 ARM 二进制 + 启动包装
+            "srfwd", "srfwd.sh"
     };
 
     private static final Charset UTF8 = Charset.forName("UTF-8");
@@ -132,10 +136,27 @@ public final class SrDeployer {
                 saveLocalBackup(boot);
             }
 
-            // 2) 投送脚本到 /data/sr/，逐个回读校验（文档要求的 STOR→RETR→MD5 比对）
+            // 2) 先停掉旧进程。正在运行的 srfwd 是 ELF 文件，FTP 直接覆盖会返回 553，
+            //    而且旧进程会继续往车机推帧，造成双份数据。
+            Shell sh0 = pickShell(host, ctx, sink);
+            if (sh0 != null) {
+                try {
+                    sh0.exec(killAllCmd() + "sleep 1");
+                    sink.log("已停止仪表上的旧取数进程");
+                } catch (Exception e) {
+                    sink.log("停旧进程失败（改用「先删后传」兜底）：" + e.getMessage());
+                }
+            }
+
+            // 3) 投送脚本到 /data/sr/，逐个回读校验（文档要求的 STOR→RETR→MD5 比对）
             int badFiles = 0;
             for (String name : FILES) {
                 byte[] data = assets.read(name);
+                try {
+                    // 先删后传：即使有进程还拿着旧文件，unlink 后路径也空出来了
+                    ftp.delete(REMOTE_DIR + name);
+                } catch (IOException ignored) {
+                }
                 ftp.put(REMOTE_DIR + name, data);
                 ftp.chmod(0755, REMOTE_DIR + name);
                 byte[] back = null;
@@ -157,13 +178,22 @@ public final class SrDeployer {
                 sink.log("下发车机监听端口 " + recvPort + (ok ? "（回读一致）" : "（回读不一致）"));
                 if (!ok) badFiles++;
             }
+            // 取数模式开关：APK 里带了 srmon.on 就下发到仪表（空文件），srboot.sh 见到它
+            // 就改用 gdbus monitor 事件驱动取数；不带则保持现有模式不动。
+            try {
+                byte[] on = assets.read("srmon.on");
+                ftp.put(REMOTE_DIR + "srmon.on", on);
+                sink.log("已启用事件驱动取数（srmon.on，srmon.sh + gdbus monitor）");
+            } catch (Exception ignore) {
+                sink.log("未下发 srmon.on（保持当前取数模式）");
+            }
             sink.log("脚本投送完成：" + (FILES.length - badFiles) + "/" + FILES.length + " → " + LOCAL_DIR);
             if (badFiles > 0) {
                 return new Result(false, "有 " + badFiles + " 个脚本回读校验不一致，部署中止", false);
             }
 
-            // 3) 拉起 + 装自启
-            Shell sh = pickShell(host, ctx, sink);
+            // 4) 拉起 + 装自启（复用前面已有的执行通道，不再重复探活）
+            Shell sh = sh0;
             boolean mgmt = sh != null;
             boolean live = false;
             boolean rcOk = false;
@@ -178,12 +208,14 @@ public final class SrDeployer {
                     sink.log("装自启失败：" + e.getMessage());
                 }
                 try {
-                    String out = sh.exec("sh " + LOCAL_DIR + "/srboot.sh; sleep 2; "
-                            + "ps | grep -c '" + LOCAL_DIR + "/[s]rstream.sh'");
+                    // srboot 在 fwd 模式下会阻塞等 20 s 健康检查，放到后台跑，
+                    // 否则 30510 的 15 s 超时会让这一步"假失败"。
+                    String out = sh.exec("setsid sh " + LOCAL_DIR + "/srboot.sh >"
+                            + LOCAL_DIR + "/log/boot.out 2>&1 < /dev/null & "
+                            + "sleep 4; " + procAuditCmd());
                     sink.log("拉起返回：" + oneLine(out));
-                    String n = lastIntLine(out);
-                    live = n != null && !"0".equals(n);
-                    if (!live) sink.log("进程数仍为 0，看 srstream 是否在等 D-Bus（约 60s 内会自行重试）");
+                    live = out != null && out.contains("SRPROC_") && !out.contains("SRPROC_0");
+                    if (!live) sink.log("进程数为 0，可能在等 D-Bus（约 60s 内会自行重试）");
                 } catch (Exception e) {
                     sink.log("拉起失败：" + e.getMessage());
                 }
@@ -270,14 +302,28 @@ public final class SrDeployer {
             if (mgmt) {
                 sink.log("执行通道 " + sh.name() + "，停进程 + 卸自启 ...");
                 try {
-                    // 先卸自启（否则 p7watch 类看门狗会把它拉回来），再停进程，最后删目录
+                    // 先卸自启（否则 p7watch 类看门狗会把它拉回来），再停进程，最后删目录。
+                    // 停进程必须用 killAllCmd（扫 /proc 精确匹配）：
+                    // ps | grep 路径在仪表上永远匹配不到，以前就是这里漏杀，导致
+                    // 还原后 srfwd 仍在后台往车机推数据。
                     String out = sh.exec("sh " + LOCAL_DIR + "/srbootuninstall.sh >/dev/null 2>&1; "
-                            + "for p in $(ps | grep '" + LOCAL_DIR + "/[s]rstream.sh' | awk '{print $1}'); do kill -9 $p 2>/dev/null; done; "
-                            + "for p in $(ps | grep '" + LOCAL_DIR + "/[s]rwatch.sh' | awk '{print $1}'); do kill -9 $p 2>/dev/null; done; "
-                            + "sleep 1; " + rmAllCmd() + "; "
-                            + "if [ -f " + LOCAL_DIR + "/srstream.sh ]; then echo SR_STILL; else echo SR_GONE; fi");
+                            + killAllCmd() + "sleep 1; " + rmAllCmd() + "; "
+                            + "if [ -f " + LOCAL_DIR + "/srstream.sh ]; then echo SR_STILL; else echo SR_GONE; fi; "
+                            + procAuditCmd());
                     sink.log("还原返回：" + oneLine(out));
-                    stopped = out != null && out.contains("SR_GONE");
+                    boolean filesGone = out != null && out.contains("SR_GONE");
+                    int leftProc = procCount(out);
+                    if (leftProc > 0) {
+                        sink.log("警告：仍有 " + leftProc + " 个取数进程未退出，再杀一次 ...");
+                        String again = sh.exec(killAllCmd() + "sleep 1; " + procAuditCmd());
+                        sink.log("复检：" + oneLine(again));
+                        leftProc = procCount(again);
+                    }
+                    stopped = filesGone && leftProc == 0;
+                    if (!stopped) {
+                        sink.log("还原不完全：文件" + (filesGone ? "已删" : "残留")
+                                + "，进程残留 " + (leftProc < 0 ? "未知" : leftProc) + " 个");
+                    }
                 } catch (Exception e) {
                     sink.log("停进程失败（不影响文件还原）：" + e.getMessage());
                 }
@@ -330,11 +376,11 @@ public final class SrDeployer {
                 return new Result(false, "仍有文件残留：" + left.toString().trim(), true);
             }
             if (mgmt && !stopped) {
-                return new Result(false, "文件已删，但仪表拒绝删除目录（30510 返回异常）", true);
+                return new Result(false, "文件已删，但仪表侧仍有取数进程在跑，请重启仪表后确认", true);
             }
             return new Result(true,
-                    stopped ? "还原完成，仪表侧进程已停止、rc.local 自启已移除"
-                            : "还原完成，文件已清空（不会再自启）；已运行的进程需重启仪表才停",
+                    stopped ? "还原完成：文件已清空、进程已停止、自启已移除"
+                            : "还原完成：文件已清空（不会再自启）；已运行的进程需重启仪表才停",
                     !stopped);
 
         } catch (IOException e) {
@@ -391,13 +437,23 @@ public final class SrDeployer {
                 }
             }
 
-            boolean auto = bootMark || "已装".equals(rcState);
+            boolean rcInstalled = "已装".equals(rcState);
+            boolean auto = bootMark || rcInstalled;
+            // 自启有两条路：rc.local（系统级）和 p7boot.sh（仪表助手级）。
+            // 只要有一条在，重启就能起来；以前把两者混着报成"自启 rc.local 未装"，
+            // 看起来像没装自启，其实 p7boot 那条是好的。
+            String autoTxt;
+            if (bootMark && rcInstalled) autoTxt = "已装（rc.local+p7boot）";
+            else if (bootMark) autoTxt = "已装（p7boot）";
+            else if (rcInstalled) autoTxt = "已装（rc.local）";
+            else if ("未知".equals(rcState) || "读取失败".equals(rcState)) autoTxt = rcState + "（无法确认）";
+            else autoTxt = "未装";
             String state;
             if (present == FILES.length && auto) state = "已部署";
             else if (present == 0 && !auto) state = "未部署";
             else state = "部分部署";
             return state + "｜脚本 " + present + "/" + FILES.length
-                    + "｜自启 rc.local " + rcState + "／p7boot " + (bootMark ? "已装" : "未装")
+                    + "｜自启 " + autoTxt
                     + "｜FTP " + modeName + "｜30510 " + mgmt
                     + (miss.length() > 0 ? "｜缺：" + miss.toString().trim() : "");
         } catch (IOException e) {
@@ -568,11 +624,57 @@ public final class SrDeployer {
     }
 
     /** 逐文件删除（不用 rm -rf，避免误伤同目录下的其他程序文件） */
+    /**
+     * 杀掉仪表上所有与 SR 相关的进程。
+     *
+     * 不能用 `ps | grep "$DIR/[s]xxx.sh"`：仪表上的 ps 不输出完整命令行，
+     * 按路径匹配永远失败（曾经导致"还原后进程还在往车机推数据"），
+     * 而且 grep 还会把"执行这条命令的父 shell"一起算进来。
+     * 这里扫 /proc/PID/cmdline：脚本按 argv[1] 精确比对，二进制按路径前缀匹配。
+     */
+    static String killAllCmd() {
+        String scripts = scriptArgPattern();
+        return "for d in /proc/[0-9]*; do "
+                + "p=${d#/proc/}; "
+                + "a=$(tr '\\0' '\\n' < $d/cmdline 2>/dev/null | sed -n '2p'); "
+                + "case \"$a\" in " + scripts + ") kill -9 $p 2>/dev/null;; esac; "
+                + "c=$(tr '\\0' ' ' < $d/cmdline 2>/dev/null); "
+                + "case \"$c\" in \"" + LOCAL_DIR + "/srfwd \"*) kill -9 $p 2>/dev/null;; esac; "
+                + "done; ";
+    }
+
+    /** 统计残留进程数，输出 SRPROC_<n>，供还原后校验 */
+    static String procAuditCmd() {
+        String scripts = scriptArgPattern();
+        return "n=0; for d in /proc/[0-9]*; do "
+                + "a=$(tr '\\0' '\\n' < $d/cmdline 2>/dev/null | sed -n '2p'); "
+                + "case \"$a\" in " + scripts + ") n=$((n+1));; esac; "
+                + "c=$(tr '\\0' ' ' < $d/cmdline 2>/dev/null); "
+                + "case \"$c\" in \"" + LOCAL_DIR + "/srfwd \"*) n=$((n+1));; esac; "
+                + "done; echo SRPROC_$n";
+    }
+
+    private static String scriptArgPattern() {
+        return LOCAL_DIR + "/srstream.sh|" + LOCAL_DIR + "/srmon.sh|"
+                + LOCAL_DIR + "/srfwd.sh|" + LOCAL_DIR + "/srwatch.sh";
+    }
+
+    /** 从命令输出里解析 SRPROC_<n>，拿不到返回 -1 */
+    static int procCount(String out) {
+        if (out == null) return -1;
+        java.util.regex.Matcher m =
+                java.util.regex.Pattern.compile("SRPROC_(\\d+)").matcher(out);
+        return m.find() ? Integer.parseInt(m.group(1)) : -1;
+    }
+
     static String rmAllCmd() {
         StringBuilder b = new StringBuilder("rm -f " + LOCAL_DIR + "/.wtest " + LOCAL_DIR + "/port "
-                + LOCAL_DIR + "/.g.*");
+                + LOCAL_DIR + "/.g.* " + LOCAL_DIR + "/.dbus_env "
+                + LOCAL_DIR + "/srfwd.pid " + LOCAL_DIR + "/srfwd_sh.pid " + LOCAL_DIR + "/srwatch.pid");
         for (String name : FILES) b.append(' ').append(LOCAL_DIR).append('/').append(name);
-        b.append("; rmdir ").append(LOCAL_DIR).append("/log ").append(LOCAL_DIR).append(" 2>/dev/null");
+        // 日志目录里有 srfwd.log / srwatch.log / *.out，rmdir 删不掉，必须 rm -rf
+        b.append("; rm -rf ").append(LOCAL_DIR).append("/log");
+        b.append("; rmdir ").append(LOCAL_DIR).append(" 2>/dev/null");
         return b.toString();
     }
 

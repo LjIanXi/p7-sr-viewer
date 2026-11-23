@@ -32,16 +32,52 @@
         android:resizeableActivity="true"
         android:supportsRtl="false">
 
+        <!--
+          1/3 屏（副区域）适配 —— 关键是下面 3 个 meta-data + 2 个 category，
+          抄自车机自带导航 com.xiaopeng.montecarlo 的声明。
+
+          没有这些声明时，系统不认为本 App 能进 secondary（1/3）区域：拖过去只会得到
+          "size compat" 的假缩放 —— 按 1440×1080 布局再整体压进 826 窗口，
+          于是页面 innerWidth 永远是 1600（=1440/0.9），UI 怎么改都不会跟着窗口走。
+          实测证据：task bounds 826×1080 时 logcat 里 innerWidth 仍是 1600×1200。
+
+          task.areas：
+            primary                     只在主区域（2/3）
+            secondary|primary           副区域（1/3）+ 主区域（2/3）
+            secondary|primary|immersion 再加全屏
+          configChanges 取全量 14 项（同 P7Show）：分屏切换本质是一次 screenSize +
+          smallestScreenSize + screenLayout + density 变化，全部自行处理即不重建 Activity。
+          重建会重载 WebView、丢 3D 场景与 7000 连接，而且系统栏会重新出现。
+          视口更新由 onConfigurationChanged 手动 measure/layout 负责，另有「尺寸对不上就
+          recreate」的自愈兜底（见 MainActivity）。
+
+          不设 launchMode=singleTask（保持默认 standard）：实测改成 singleTask 后，
+          拖进 1/3 副区域只会显示 starting window 的图标 —— 复用的旧实例不重新走
+          「进入该区域」的流程，桌面的应用列表浮层（appList，图层 41000）也就不会让位。
+          v1.4.4（standard）时同一操作画面是能出来的。
+        -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:screenOrientation="landscape"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|uiMode"
-            android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+            android:resizeableActivity="true"
+            android:configChanges="fontScale|layoutDirection|density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard|touchscreen|locale|mnc|mcc"
+            android:theme="@android:style/Theme.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+                <!-- 让系统把它识别为可放进主/副区域的应用 -->
+                <category android:name="com.xiaopeng.intent.category.VIRTUAL_HOME_PRIMARY" />
+                <category android:name="com.xiaopeng.intent.category.VIRTUAL_HOME_SECONDARY" />
             </intent-filter>
+
+            <!-- 小鹏分屏元数据（核心） -->
+            <meta-data android:name="com.xiaopeng.metadata.activity.flags" android:value="0x1000000" />
+            <meta-data android:name="com.xiaopeng.metadata.task.areas" android:value="secondary|primary|immersion" />
+            <meta-data android:name="com.xiaopeng.metadata.task.screens" android:value="ivi" />
+
+            <!-- 不要在这里声明 <layout> 默认尺寸（文档 1.1 的片段也没有）：
+                 defaultHeight 一旦超过可用高，系统按它开窗就会溢出；
+                 窗口尺寸交给分屏系统按区域分配。 -->
         </activity>
 
         <!-- SR 帧接收常驻宿主（唯一的 7000 listener） -->

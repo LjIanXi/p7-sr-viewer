@@ -12,23 +12,79 @@ if [ -f "$DIR/port" ]; then
   _p=$(cat "$DIR/port" 2>/dev/null)
   [ -n "$_p" ] && PEER_PORT=$_p
 fi
-PER_CONN=${SR_PER_CONN:-100}
+PER_CONN=${SR_PER_CONN:-0}     # 0 = 长连接不断，消除每 100 帧的 1 s 空窗
 
 [ -f "$DIR/srstream.sh" ] || exit 0
 mkdir -p "$DIR/log" 2>/dev/null
 log() { echo "$(date '+%F %T') $*" >> "$DIR/log/boot.log"; }
 
+# 取数模式，优先级从快到慢：
+#   fwd    srfwd（Go 常驻 godbus，纯信号驱动，20 fps 量级）
+#   mon    srmon（gdbus monitor + awk，8~10 fps，纯脚本无需二进制）
+#   stream srstream（每帧 GetAll 全量，2.5 fps，兜底）
+# srfwd 优先于 srmon.on：二进制在就用二进制，失败会自动回落。
+MODE=stream
+if [ -f "$DIR/srmon.on" ] && [ -f "$DIR/srmon.sh" ]; then MODE=mon; fi
+if [ -f "$DIR/srfwd" ]; then MODE=fwd; fi
+
+# D-Bus 会话地址里的随机串每次开机都变，清掉 srframe.sh 的地址缓存，
+# 否则会带着上一次开机的地址去连（连不上会每帧失败重试，数据帧率掉到 0）
+rm -f "$DIR/.dbus_env" 2>/dev/null
+
 # 权限兜底（FTP 写入的文件常见 644；这里不依赖 x 位，全部用 sh 调用）
 chmod 755 "$DIR/srparse.awk" "$DIR/srframe.sh" "$DIR/srstream.sh" \
+          "$DIR/srmon.awk" "$DIR/srmon.sh" "$DIR/srfwd" "$DIR/srfwd.sh" \
           "$DIR/srboot.sh" "$DIR/srwatch.sh" \
           "$DIR/srbootinstall.sh" "$DIR/srbootuninstall.sh" 2>/dev/null
 
-log "boot start peer=$PEER_IP:$PEER_PORT"
+log "boot start peer=$PEER_IP:$PEER_PORT mode=$MODE"
 
-# 幂等：srstream 已在跑就跳过
-# 只认本目录的进程：P7Show SR 的脚本同名，按裸文件名匹配会互相误判
-if ps | grep -q "$DIR/[s]rstream.sh"; then
-  log "srstream already running, skip"
+# 按 /proc/PID/cmdline 找进程并杀掉。
+# 仪表上的 ps 不输出完整命令行，按 "$DIR/[s]xxx" 匹配永远失败（曾被误判"进程已死"
+# 而反复重复拉起），所以这里直接扫 /proc。
+kill_matching() {
+  pat="$1"
+  for d in /proc/[0-9]*; do
+    pid=${d#/proc/}
+    [ "$pid" = "$$" ] && continue
+    [ -r "$d/cmdline" ] || continue
+    c=$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null)
+    case "$c" in
+      *"$pat"*) kill "$pid" 2>/dev/null ;;
+    esac
+  done
+}
+
+# 切换模式时把其它几种杀掉，避免多路同时往车机推同一份数据
+kill_others() {
+  [ "$PROG" = "srstream.sh" ] || kill_matching "$DIR/srstream.sh"
+  [ "$PROG" = "srmon.sh" ]   || kill_matching "$DIR/srmon.sh"
+  if [ "$PROG" != "srfwd" ]; then
+    kill_matching "$DIR/srfwd "
+    rm -f "$DIR/srfwd.pid" "$DIR/srfwd_sh.pid" 2>/dev/null
+  fi
+}
+case "$MODE" in
+  fwd)    PROG=srfwd ;;
+  mon)    PROG=srmon.sh ;;
+  *)      PROG=srstream.sh ;;
+esac
+kill_others
+
+# 幂等：fwd 模式看 pid 文件（ps 匹配不可靠），其余模式仍按路径
+RUNNING=0
+if [ "$MODE" = "fwd" ]; then
+  for _f in srfwd_sh.pid srfwd.pid; do
+    [ -f "$DIR/$_f" ] || continue
+    _fp=$(cat "$DIR/$_f" 2>/dev/null)
+    [ -n "$_fp" ] && kill -0 "$_fp" 2>/dev/null && RUNNING=1
+  done
+else
+  if ps | grep -q "$DIR/[s]$PROG"; then RUNNING=1; fi
+fi
+
+if [ "$RUNNING" = "1" ]; then
+  log "$MODE already running, skip"
 else
   i=0
   while [ $i -lt 120 ]; do
@@ -37,17 +93,47 @@ else
     i=$((i + 1))
   done
   [ -f /tmp/dbus_env ] || log "dbus_env not ready after 60s, try anyway"
-  setsid sh "$DIR/srstream.sh" "$PEER_IP" "$PEER_PORT" "$PER_CONN" 0 \
-    >> "$DIR/log/srstream.out" 2>&1 < /dev/null &
-  log "srstream started pid=$!"
+
+  case "$MODE" in
+  fwd)
+    rm -f "$DIR/log/srfwd.log"
+    SRFWD_CHILD=1 setsid sh "$DIR/srfwd.sh" "$PEER_IP" "$PEER_PORT" \
+      >> "$DIR/log/srfwd.out" 2>&1 < /dev/null &
+    log "srfwd started"
+    # 健康检查：20 s 内必须连上车机，否则杀掉回落轮询模式
+    ok=0
+    i=0
+    while [ $i -lt 40 ]; do
+      sleep 0.5
+      if grep -q "connected peer=" "$DIR/log/srfwd.log" 2>/dev/null; then ok=1; break; fi
+      i=$((i + 1))
+    done
+    if [ "$ok" != "1" ]; then
+      log "srfwd not connected in 20s, fallback to srstream"
+      kill_matching "$DIR/srfwd "
+      rm -f "$DIR/srfwd.pid" "$DIR/srfwd_sh.pid" 2>/dev/null
+      setsid sh "$DIR/srstream.sh" "$PEER_IP" "$PEER_PORT" "$PER_CONN" 0 \
+        >> "$DIR/log/srstream.out" 2>&1 < /dev/null &
+      log "srstream fallback started"
+    fi
+    ;;
+  mon)
+    SRMON_CHILD=1 setsid sh "$DIR/srmon.sh" "$PEER_IP" "$PEER_PORT" \
+      >> "$DIR/log/srmon.out" 2>&1 < /dev/null &
+    log "srmon started"
+    ;;
+  *)
+    setsid sh "$DIR/srstream.sh" "$PEER_IP" "$PEER_PORT" "$PER_CONN" 0 \
+      >> "$DIR/log/srstream.out" 2>&1 < /dev/null &
+    log "srstream started"
+    ;;
+  esac
 fi
 
-# 看门狗
+# 看门狗：直接拉起，由 srwatch 自己做单实例判断。
+# 不要用 ps | grep 预判 —— 仪表上的 ps 不输出完整命令行，永远匹配不到，
+# 会一直以为"已经在跑"从而一个都不启动。
 if [ -f "$DIR/srwatch.sh" ]; then
-  if ps | grep -q "$DIR/[s]rwatch.sh"; then
-    log "srwatch already running"
-  else
-    setsid sh "$DIR/srwatch.sh" >> "$DIR/log/srwatch.out" 2>&1 < /dev/null &
-    log "srwatch started pid=$!"
-  fi
+  setsid sh "$DIR/srwatch.sh" "$PEER_IP" "$PEER_PORT" >> "$DIR/log/srwatch.out" 2>&1 < /dev/null &
+  log "srwatch launched pid=$!"
 fi

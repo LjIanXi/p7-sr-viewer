@@ -146,6 +146,11 @@ public class SrTcpReceiver implements Runnable {
                 return;
             }
             frames++;
+            // 现场核对仪表字段用（尤其是 LL 到底是不是车道线有效长度）：
+            // 只打第 1 帧和第 21 帧，避免 1.5 Hz 刷屏。
+            if (frames == 1 || frames == 21) {
+                Log.i(TAG, "raw#" + frames + " " + body.toString());
+            }
             sink.onFrame(json);
         } catch (Exception e) {
             parseFail++;

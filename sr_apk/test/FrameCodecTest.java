@@ -55,13 +55,13 @@ public class FrameCodecTest {
                 "槽 10/11 哨兵（type=0,x=0）已过滤");
 
         // 车道线：LP 顺序 l,r,ll,rr；米 → 毫米
-        check(json.contains("{\"id\":\"l\",\"status\":1,\"lineType\":0,\"coeff\":[1700.0,0,0,0]}"),
+        check(json.contains("{\"id\":\"l\",\"status\":1,\"lineType\":0,\"len\":75.0,\"coeff\":[1700.0,0,0,0]}"),
                 "车道线 l：c0=1.7m → 1700mm");
-        check(json.contains("{\"id\":\"r\",\"status\":1,\"lineType\":0,\"coeff\":[-1800.0,0,0,0]}"),
+        check(json.contains("{\"id\":\"r\",\"status\":1,\"lineType\":0,\"len\":75.0,\"coeff\":[-1800.0,0,0,0]}"),
                 "车道线 r：c0=-1.8m → -1800mm");
-        check(json.contains("{\"id\":\"ll\",\"status\":1,\"lineType\":0,\"coeff\":[400.0,0,0,0]}"),
+        check(json.contains("{\"id\":\"ll\",\"status\":1,\"lineType\":0,\"len\":68.0,\"coeff\":[400.0,0,0,0]}"),
                 "车道线 ll：c0=0.4m");
-        check(json.contains("{\"id\":\"rr\",\"status\":1,\"lineType\":0,\"coeff\":[-400.0,0,0,0]}"),
+        check(json.contains("{\"id\":\"rr\",\"status\":1,\"lineType\":0,\"len\":68.0,\"coeff\":[-400.0,0,0,0]}"),
                 "车道线 rr：c0=-0.4m");
 
         // 车速 / 限速 / schema

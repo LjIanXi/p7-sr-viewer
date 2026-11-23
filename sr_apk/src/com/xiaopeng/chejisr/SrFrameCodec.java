@@ -38,6 +38,7 @@ public final class SrFrameCodec {
         double speed = 0, limit = 0;
         double[] ls = new double[4];
         double[] lp = new double[4];
+        double[] ll = new double[4];
         double[] lo = new double[3];
         String[] v = new String[5];
 
@@ -57,6 +58,7 @@ public final class SrFrameCodec {
                 case "V11": v[4] = val; break;
                 case "LS":  split4(val, ls); break;
                 case "LP":  split4(val, lp); break;
+                case "LL":  split4(val, ll); break;
                 case "LO":  split3(val, lo); break;
                 default: break;   // T/G/C*/S* 暂不使用
             }
@@ -85,8 +87,8 @@ public final class SrFrameCodec {
         for (int idx = 0; idx < 4; idx++) {
             if (lanes.length() > 0) lanes.append(',');
             lanes.append(String.format(Locale.US,
-                    "{\"id\":\"%s\",\"status\":%d,\"lineType\":0,\"coeff\":[%.1f,0,0,0]}",
-                    LANE_IDS[idx], ls[idx] > 0 ? 1 : 0, lp[idx] * 1000.0));
+                    "{\"id\":\"%s\",\"status\":%d,\"lineType\":0,\"len\":%.1f,\"coeff\":[%.1f,0,0,0]}",
+                    LANE_IDS[idx], ls[idx] > 0 ? 1 : 0, ll[idx], lp[idx] * 1000.0));
         }
 
         return String.format(Locale.US,
