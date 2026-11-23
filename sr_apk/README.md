@@ -5,7 +5,70 @@
 
 - 前端页面：`sr_preview/sr_live.html`（源），构建时生成为 `assets/index.html`
 - 帧契约：`SRFrame/v1`（对齐《P7Show SR 实现技术文档》第 3、5、6 章）
-- 当前版本：`1.3.0`（versionCode 5）
+- 当前版本：`1.6.8`（versionCode 43）
+
+---
+
+## 0. 当前状态（v1.6.8）
+
+> 本文档 1~9 章写于 v1.3.x，架构与契约仍然有效；**下面几处已演进，以本节为准**。
+
+### 0.1 版本演进要点
+
+| 主题 | v1.3.x | 现在（v1.6.8） |
+|---|---|---|
+| 仪表取数 | `srframe.sh --loop` 每帧 fork `gdbus` 全量轮询，1.3~2.5 fps | 三档自动回落：`srfwd`（Go 常驻订阅，默认）→ `srmon`（gdbus monitor + awk）→ `srstream`（轮询兜底） |
+| 车道线长度 | 固定按 45 m 建曲线 + 远端外推 | 仪表 `LL`（`host_elane_line_*`）就是每条线有效长度，**数据段画到 LL**，之后按曲率延伸 12~42 m |
+| 车道线曲率 | `LANE_GAIN` 默认 0（直线带） | `auto`，直接用仪表米制原值；45 m 后按该处曲率做圆弧积分 |
+| 目标车朝向 | 用帧内 `angle`（实测恒 0） | `angle` 为 0 时按车道切线 `atan(c1+2c2·s+3c3·s²)` 赋角，每车独立 EMA |
+| 车尾后方 | s 被压成 0，与前方折角 | s 取负值，同一多项式解析延拓，C1 连续 |
+| 部署/还原 | 还原只 `ps | grep` 杀 2 个脚本（实际无效） | 按 `/proc/PID/cmdline` argv 精确匹配，含 `srfwd`；部署先删后传避免 ELF 被占用 553 |
+| 1/3 屏 | `launchMode=singleTask` + `<layout>` | 去掉两者（singleTask 会复用旧实例导致 appList 浮层不让位），`standard` + 2 category + 3 metadata |
+| 脚本数 | 7 个 | 11 个（新增 `srfwd` / `srfwd.sh` / `srmon.awk` / `srmon.sh`） |
+
+### 0.2 仪表字段语义（实车实测，改动前必看）
+
+```
+LS = host_elane_status_*      状态位，实测为 9，只判 >0
+LL = host_elane_line_*        该车道线有效长度（米）：停车 15，跟车 60~80，开阔 150+
+LP = host_elane_param_*       每条线的横向偏移 c0（米）
+LO = host_elane_order_param_* 四条线共用的高阶系数 c1/c2/c3（米制）
+```
+
+- 属性名在总线上是**下划线**（`host_elane_status_l`），不是连字符。
+- 值是四元组 `[0, 0, 值, 时间戳]`，**取下标 2**；`host_vehicle_N_sd_info` 是
+  `(0, 0, [type, valid, ?, 纵向m, 横向m], 时间戳)`，要取内层 5 元数组。
+- **评估长度必须用 LL，不是 45**：`LO` 的三次项在 45 m 处会爆炸，停车时（LL=15）算出 17.9 m，
+  行驶时只有 0.73 m。用 45 会让缓弯看起来像急弯。
+
+### 0.3 绘制模型
+
+```
+dataEnd = min(LL, 141)                     # 数据段：仪表三次曲线 x(s)=c0+c1s+c2s²+c3s³
+pred    = clamp(0.33/kappa, 12, 42)        # 预测段长度：直路 42，R=100 → 33，R=36 → 12
+end     = min(141, dataEnd + pred)         # 141 是顶点数硬上限
+```
+
+预测段从 `dataEnd` 处的位置/斜率/曲率接圆弧积分，与数据段 C1 连续；累计转角上限 0.55 rad。
+
+### 0.4 构建与部署
+
+```sh
+sh sr_apk/build.sh                                # 产物 sr_apk/dist/SRViewer_v<ver>.apk
+SR_TOOLS=/path/to/tools sh sr_apk/build.sh        # 换工具链目录
+```
+
+- 仪表端二进制 `sr_fwd/srfwd`（linux/arm 32 位静态）需先编译：
+  `cd sr_fwd && GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -ldflags "-s -w" -o srfwd`
+- 缺 `srfwd` 也能打包，部署后自动回落 `srmon` / `srstream`。
+- 单元测试：`sr_apk/test/FrameCodecTest.java`（编解码 15 项）、`sr_fwd/main_test.go`（7 项）。
+
+### 0.5 对外交付流程
+
+1. 装 APK → 打开一次（Android 限制：新装应用需手动启动一次，之后开机自启才生效）
+2. 右侧「仪表部署」→ 确认仪表 IP（默认 `172.20.1.40:2221`）/ 账号
+3. 「一键部署」→ 推 11 个文件到 `/data/sr/`，拉起进程（30510 可用则免重启）
+4. 卸载：「一键还原」→ 停进程、删自启行、删整个 `/data/sr`
 
 ---
 
@@ -171,6 +234,28 @@ sh tools/run_deploy_test.sh      # 两轮：支持 PASV 的服务端 + 只支持
 | 车机包名 | `com.xiaopeng.clusterassist` | `com.xpeng.p7show` | `com.xiaopeng.chejisr` | 不冲突 |
 
 > 两个 SR 项目**不要同时跑**：即使端口错开，双方都以约 3.85 Hz 调 `gdbus` 读同一个仪表 bus，i.MX6 会被拖慢。同车同时装时，用哪套就在 App 里开关对应链路。
+
+### 4.3.4 1/3 屏（副区域）适配：三层缺一不可
+
+参照《小鹏车机三分屏适配技术文档（P7Show 参照）》，分屏不是应用「申请」出来的，
+而是系统按 Manifest 把应用分配进任务区域，应用再做两层自适应。
+
+| 层 | 做了什么 | 不做会怎样 |
+|---|---|---|
+| ① Manifest | `resizeableActivity` + `launchMode=singleTask` + 全量 14 项 `configChanges` + 2 个 `VIRTUAL_HOME_*` category + 3 条 `com.xiaopeng.metadata.*` + `<layout>` | 分屏候选里看不到；被拖入即重建、状态全丢 |
+| ② 窗口绑定 | `applyImmersiveMode()`（`FLAG_LAYOUT_NO_LIMITS` + InsetsController.hide）与 `applyXpAreaImmersive()`（反射 `areaType=immersion` / `areaId=103`），并在 `onWindowFocusChanged` / `onMultiWindowModeChanged` 重入 | 分屏后顶部黑边、系统栏重现、WebView 下挤 |
+| ③ 前端 | `applySafeTop()`（原生读数 `/dpr`）、`getScreenMode()`（相对宽高比分 13/7/full）、`resize` 全量重算 + 0 尺寸防护 | 窄视口 UI 溢出、字号失真、切屏瞬间 NaN 投影 |
+
+**状态栏点不到的真实原因**：车机状态栏是 `StatusBarManager` 独立窗口，frame 为 `(0,0)(fillx90)`，
+z-order 永远高于 App，freeform 窗口下隐藏位基本不生效。density 144 → dpr 0.9，
+90 物理 px = **100 CSS px**。原来 `--safe-top` 写死 58px，整个按钮列都压在状态栏下面。
+
+现在 `--safe-top` 由 `SRScreen.getStatusBarHeight() / devicePixelRatio + 6px 余量` 运行时算出，
+读不到时按 100 兜底，上限 150。
+
+**分屏模式识别**（`getScreenMode`）：用「相对宽高比」而非 `innerWidth / (screen.width/dpr)`。
+后者在部分车机 WebView 上 `screen.width` 已含 dpr，会把三分屏算成 0.67 → 误判成七分屏。
+实测：918×1200 → rel 0.49 → `13`；1440×1080 → 0.86 → `7`；1680×1080（先全屏）→ 0.78 → `7`。
 
 ### 4.3.3 权限：不需要 adb，但需要前台服务 + 开机自启
 

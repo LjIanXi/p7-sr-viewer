@@ -12,8 +12,23 @@
 set -e
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-TOOLS="/c/Users/27601/WorkBuddy/2026-11-13-13-49-04/p7-8295-assistant/tools"
-SR="/c/Users/27601/WorkBuddy/spaces/2026_11_19_07-07-25/sr_preview"
+ROOT=$(cd "$HERE/.." && pwd)
+
+# 工具链与前端源码位置，可用环境变量覆盖，便于换机器/换目录构建：
+#   SR_TOOLS=... sh build.sh
+# 默认值：优先用本机既有 p7-8295-assistant 工具链，找不到再看同级的 tools/
+if [ -z "$SR_TOOLS" ]; then
+  if [ -d "/c/Users/27601/WorkBuddy/2026-11-13-13-49-04/p7-8295-assistant/tools" ]; then
+    SR_TOOLS="/c/Users/27601/WorkBuddy/2026-11-13-13-49-04/p7-8295-assistant/tools"
+  else
+    SR_TOOLS="$ROOT/tools"
+  fi
+fi
+TOOLS="$SR_TOOLS"
+SR="${SR_PREVIEW:-$ROOT/sr_preview}"
+
+[ -d "$TOOLS/jdk" ] || { echo "找不到工具链：$TOOLS/jdk（用 SR_TOOLS=<路径> 指定）"; exit 1; }
+[ -f "$SR/sr_live.html" ] || { echo "找不到前端源码：$SR/sr_live.html（用 SR_PREVIEW=<路径> 指定）"; exit 1; }
 
 JDK=$(echo "$TOOLS"/jdk/* | awk '{print $1}')
 BT=$(echo "$TOOLS"/bt/*/ | awk '{print $1}')
@@ -61,6 +76,15 @@ PY
 mkdir -p build/assets/sr_probe
 cp assets/sr_probe/* build/assets/sr_probe/
 
+# 仪表端常驻取数二进制（Go 交叉编译，linux/arm 32 位，静态，无依赖）
+FWD="$HERE/../sr_fwd/srfwd"
+if [ -f "$FWD" ]; then
+  cp "$FWD" build/assets/sr_probe/srfwd
+  echo "   srfwd 已拷入（$(wc -c < "$FWD") 字节）"
+else
+  echo "   !! 未找到 sr_fwd/srfwd，仪表端将回落 srmon / srstream"
+fi
+
 # ---- 2) 资源
 "$BT/aapt2.exe" compile --dir res -o build/compiled/res.zip
 
@@ -70,7 +94,7 @@ cp assets/sr_probe/* build/assets/sr_probe/
     -I "$AJAR" \
     --manifest AndroidManifest.xml \
     --min-sdk-version 28 --target-sdk-version 28 \
-    --version-code 9 --version-name "1.3.4" \
+    --version-code 43 --version-name "1.6.8" \
     --java build/gen \
     build/compiled/res.zip
 
@@ -100,11 +124,11 @@ mkdir -p dist
 "$BT/apksigner.bat" sign \
     --key "$TOOLS/testkey/testkey.pk8" \
     --cert "$TOOLS/testkey/testkey.x509.pem" \
-    --out "dist/SRViewer_v1.3.4.apk" \
+    --out "dist/SRViewer_v1.6.8.apk" \
     build/apk/aligned.apk
 
 echo ""
 echo "== 产物"
-ls -la "dist/SRViewer_v1.3.4.apk"
+ls -la "dist/SRViewer_v1.6.8.apk"
 echo "== assets 清单"
 find build/assets -type f | sed 's|build/assets/|  |' | sort

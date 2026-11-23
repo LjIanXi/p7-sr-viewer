@@ -1,37 +1,45 @@
 # ===== 构建产物（每次 build.sh 重新生成，不入库）=====
 sr_apk/build/
 sr_apk/out_test/
-dist/*.apk.tmp
+sr_apk/dist/*.apk.tmp
+sr_apk/dist/*.idsig
 
-# 交付物 dist/*.apk 保留入库：体积小（~380 KB），
+# 交付物 dist/*.apk 保留入库：体积小（~1.5 MB），
 # 便于「某个提交 = 某个可安装版本」直接对应。
 
-# ===== 第三方原件（体积大、内容不可变，不入库）=====
-#
+# ===== 本地工作区（含调试截图、临时脚本、现场记录）=====
+# 里面有车机 IP、仪表 FTP 账号等现场信息，不进公开仓库。
+.workbuddy/
+
+# ===== 对外交付包（由源码重新打包生成）=====
+deliver/
+
+# ===== 第三方库：只保留实际 import 的 3 个文件 =====
 # sr_preview/vendor/ 是 three.js 的完整 npm 包（33 MB），
-# 而 sr_live.html 实际只 import 这 3 个文件（共 1.30 MB）：
-#
-#   vendor/package/build/three.module.js
-#   vendor/package/examples/jsm/controls/OrbitControls.js
-#   vendor/package/examples/jsm/geometries/RoundedBoxGeometry.js
-#
-# 恢复方式（在 sr_preview/ 下执行）：
-#   npm pack three@<版本号>   # 版本见 sr_live.html 或 README
-#   tar -xzf three-*.tgz && mv package vendor/
-#
-# 或者直接从任意 three.js 发行包拷这 3 个文件到对应路径即可。
-sr_preview/vendor/
+# sr_live.html 只用这 3 个（共 1.30 MB），其余忽略。
+sr_preview/vendor/*
+!sr_preview/vendor/package/
+sr_preview/vendor/package/*
+!sr_preview/vendor/package/build/
+sr_preview/vendor/package/build/*
+!sr_preview/vendor/package/build/three.module.js
+!sr_preview/vendor/package/examples/
+sr_preview/vendor/package/examples/*
+!sr_preview/vendor/package/examples/jsm/
+sr_preview/vendor/package/examples/jsm/*
+!sr_preview/vendor/package/examples/jsm/controls/
+sr_preview/vendor/package/examples/jsm/controls/*
+!sr_preview/vendor/package/examples/jsm/controls/OrbitControls.js
+!sr_preview/vendor/package/examples/jsm/geometries/
+sr_preview/vendor/package/examples/jsm/geometries/*
+!sr_preview/vendor/package/examples/jsm/geometries/RoundedBoxGeometry.js
 
 # ===== 参考素材（非本工程依赖）=====
 #
 # matrix_assets/ 是 11-21 从 Godot 商业引擎示例工程（Matrix 1.3.0）提取的
 # SR 资产（106 MB），仅作车漆/玻璃/车道线 shader 的算法参考。
 # 结论已定：Godot shader 无法在 three.js/GLES 上直接跑，未采用其实现。
-# 保留在本地备查，不入库。
 matrix_assets/
-
-# ===== 工作区归档（可再生成）=====
-.workbuddy/archive/
 
 # ===== 杂项 =====
 *.log
