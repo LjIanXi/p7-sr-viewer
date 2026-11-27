@@ -793,11 +793,11 @@ const srMats={paint:srPaint,glass:srGlass,tire:srTire,pant:srPant,shadow:srShado
    缩放：白模外廓比真实车辆偏大一圈（含外扩，轿车 2.39 宽 vs 真实 1.85），
    按「宽度接近真实车宽」定比例，长度自然会落在合理范围。 */
 const OBJ_MODELS={
-  // type: { url, scale, shadow:[宽,长] }
+  // type: { url, scale, shadow:[宽,长], lampLift:尾灯上移(模型本地单位) }
   1:{url:'./models/pedestrian.glb',  scale:0.96, shadow:[1.0,0.9]},   // 行人 0.60×1.83×0.92
   2:{url:'./models/car_sedan.glb',   scale:0.78, shadow:[2.0,4.4]},   // 轿车 2.39×1.59×5.40
-  3:{url:'./models/bus.glb',         scale:1.00, shadow:[2.5,10.0]},  // 大巴 2.47×3.01×10.13
-  4:{url:'./models/truck.glb',       scale:1.00, shadow:[2.2,5.6]},   // 货车 2.08×2.23×5.54
+  3:{url:'./models/bus.glb',         scale:1.00, shadow:[2.5,10.0], lampLift:0.85},  // 大巴 2.47×3.01×10.13
+  4:{url:'./models/truck.glb',       scale:1.00, shadow:[2.2,5.6],  lampLift:0.70},  // 货车 2.08×2.23×5.54
   5:{url:'./models/bicycle.glb',     scale:1.00, shadow:[1.0,1.9]},   // 自行车 0.52×1.64×1.78（含骑手）
   6:{url:'./models/motorcycle.glb',  scale:0.85, shadow:[1.0,2.4]},   // 摩托 0.91×1.80×2.62（含骑手）
   7:{url:'./models/tricycle.glb',    scale:0.67, shadow:[1.9,3.4]},   // 载货三轮 2.69×2.03×4.80
@@ -809,9 +809,12 @@ const OBJ_MODELS={
 // 代价是断流渐隐时白模不做淡出，跟着整层一起消失即可。
 const gltfPaint=regFade(srPaint.clone(),1);
 const gltfTire =regFade(srTire.clone(),1);
+// 车窗的浅银灰：比车身略深，能看出玻璃轮廓，但远不到"黑洞"的程度
+const gltfGlass=regFade(new THREE.MeshStandardMaterial(
+  {color:0x9aa6b4,roughness:0.32,metalness:0.15}),1);
 const gltfLamp =regFade(new THREE.MeshStandardMaterial(
   {color:0x7d2222,roughness:0.45,metalness:0}),1);
-[gltfPaint,gltfTire,gltfLamp].forEach(m=>{
+[gltfPaint,gltfTire,gltfGlass,gltfLamp].forEach(m=>{
   m.side=THREE.DoubleSide;
   m.transparent=false;
   m.opacity=1;
@@ -831,8 +834,18 @@ function loadObjModel(type){
   return modelCache[type];
 }
 
-// 部件命名不统一（CS_ / CA_ / 无前缀），按关键字宽松匹配
-function dressGltf(root){
+// 车窗判定：名字像窗还不够，得看几何位置。
+// 大巴的 CA_RB/CA_RF 是贴地的侧裙板（y 从 0.03 起），货车/轿车的 RF/LF 才是真车窗。
+// 用「部件包围盒底面高于 0.25」把侧裙过滤掉。
+function isWinPart(n,o){
+  if(!/[_-](RF|RB|LF|LB)(\.|$)/i.test(n)) return false;
+  const g=o.geometry;
+  if(!g.boundingBox) g.computeBoundingBox();
+  return g.boundingBox.min.y>0.25;
+}
+
+// 部件命名不统一（CS_ / CA_ / 无前缀），按关键字 + 几何位置匹配
+function dressGltf(root,cfg){
   root.traverse(o=>{
     if(!o.isMesh) return;
     const n=o.name||'';
@@ -844,13 +857,21 @@ function dressGltf(root){
       o.geometry.computeVertexNormals();
       o.geometry.userData.nrmFixed=1;
     }
-    // 只有车轮保留深色，其余一律车身漆。
-    // 原厂白模的部件分块跟名字对不上：轿车的 CS_RF/RB/LF/LB 除了侧窗还含外后视镜，
-    // 货车的 CA_RF/LF 在车头（前脸格栅），大巴的 CA_RB/RF 是车身面板 ——
-    // 一律当车窗涂深色，这些地方就会莫名其妙发黑。
-    if(/[_-](WF|WB)\d*(\.|$)/i.test(n)) o.material=gltfTire;       // 轮（前后轴，左右合并）
-    else if(/stop|direction|emergency/i.test(n)) o.material=gltfLamp;  // 刹车灯/转向灯/应急灯
-    else o.material=gltfPaint;                                     // 车身（含车窗、后视镜、前脸）
+    if(/[_-](WF|WB)\d*(\.|$)/i.test(n)){
+      o.material=gltfTire;                                         // 轮（前后轴，左右合并）
+    }else if(/stop/i.test(n)){
+      // 只有刹车灯上色；Direction 那类不能用 —— 货车的 CA_RDirection/CA_LDirection
+      // 是一条从车头贯到车尾的灯带（z -2.52~2.95），涂红会让前脸和后视镜一起变红。
+      o.material=gltfLamp;
+      const lift=cfg&&cfg.lampLift;
+      if(lift&&!o.geometry.userData.lampLifted){
+        o.geometry.translate(0,lift,0);     // 原厂尾灯偏低（货车 y 0.46~0.76）
+        o.geometry.userData.lampLifted=1;
+        o.geometry.computeBoundingBox();
+        o.geometry.computeBoundingSphere();
+      }
+    }else if(isWinPart(n,o)) o.material=gltfGlass;                 // 车窗（浅银灰）
+    else o.material=gltfPaint;                                     // 车身/后视镜/前脸
     // 只投射不接收：薄壳 + receiveShadow 会在阴影贴图上产生自阴影 acne
     o.castShadow=true;o.receiveShadow=false;
   });
@@ -892,7 +913,7 @@ function buildTarget(slot,type){
     }
     const inst=proto.clone(true);
     inst.rotation.y=Math.PI;                     // 车头本地 -z → 世界 +z
-    dressGltf(inst);
+    dressGltf(inst,cfg);
     inst.updateMatrixWorld(true);
     const box=new THREE.Box3().setFromObject(inst);
     const c=box.getCenter(new THREE.Vector3());
