@@ -985,7 +985,26 @@ function bindObjMats(pool){
 
 const OBJ_FADE_IN=240;        // 有数据 → 淡入（ms）
 const OBJ_FADE_OUT=420;       // 丢数据 → 淡出，比淡入稍慢，消失不突兀
+// ?fade=N 冻结目标车在指定透明度（状态总览页用）；null = 正常渐变
+let fadeFreeze=null;
 function updateObjFade(dtMs){
+  if(fadeFreeze!==null){
+    for(const s of SR.OBJ_SLOTS){
+      const p=objPool[s]; if(!p||!p.mats.length) continue;
+      p.fade=p.fadeTarget=fadeFreeze;
+      p.g.visible=fadeFreeze>0.004;
+      const eff=fadeFreeze*curFade;
+      if(p.applied!==eff){
+        const tr=eff<0.999||p.mats[0].userData.wasTransparent;
+        for(const m of p.mats){
+          if(m.transparent!==tr){ m.transparent=tr; m.needsUpdate=true; }
+          m.opacity=m.userData.baseOp*eff;
+        }
+        p.applied=eff;
+      }
+    }
+    return;
+  }
   // 单帧最多推进 64 ms：掉帧、切后台再回来时 dt 可能上千毫秒，
   // 不封顶的话会一帧从 1 跳到 0，等于没做渐隐。
   const dt=Math.min(dtMs,64);
@@ -1619,7 +1638,12 @@ function setMock(on){
   mockOn=on;
   lsSet('mock',on?'1':'0');
   if(mockTimer){clearInterval(mockTimer);mockTimer=null;}
-  if(on){mockT0=performance.now();mockTick();mockTimer=setInterval(mockTick,1000/SR.MOCK_HZ);}
+  if(on){
+    mockT0=performance.now();mockTick();
+    const slow=parseFloat(new URLSearchParams(location.search).get('hz')||'');
+    const hz=isFinite(slow)&&slow>0?Math.min(slow,SR.MOCK_HZ):SR.MOCK_HZ;
+    mockTimer=setInterval(mockTick,1000/hz);
+  }
   const b1=document.getElementById('btnSrcMock'),b2=document.getElementById('btnSrcLive');
   if(b1&&b2){b1.classList.toggle('on',on);b2.classList.toggle('on',!on);}
 }
@@ -1694,10 +1718,19 @@ function setEnv(mode){
 bSoft.onclick=()=>setEnv('soft');bNight.onclick=()=>setEnv('night');
 setEnv(lsGet('env')==='night'?'night':'soft');
 const Q=new URLSearchParams(location.search);
-if(Q.has('night'))setEnv('night');
+// 状态总览页用：mode=day|night 显式指定，避免同一个浏览器里 localStorage 互相串味
+if(Q.get('mode')==='night')setEnv('night');
+else if(Q.get('mode')==='day')setEnv('soft');
+else if(Q.has('night'))setEnv('night');
 setView('drive');                       // 初始化站位（窄屏会自动切竖屏构图）
 if(Q.get('view')==='show')setView('show');
+else if(Q.get('view')==='drive')setView('drive');
 else if(Q.get('view')===null&&lsGet('view')==='show')setView('show');
+// 冻结目标车透明度（0~1），用于状态总览里同时看到淡入淡出的各个中间态
+if(Q.has('fade')){
+  const v=parseFloat(Q.get('fade'));
+  if(isFinite(v)){ fadeFreeze=Math.max(0,Math.min(1,v)); if(window.console)console.log('[sr] fadeFreeze='+fadeFreeze); }
+}
 
 document.getElementById('btnSrcMock').onclick=()=>setMock(true);
 document.getElementById('btnSrcLive').onclick=()=>setMock(false);
@@ -1997,6 +2030,19 @@ relayout('init');
 })();
 
 if(Q.get('gain')!==null) window.__SR.setLaneGain(Q.get('gain')==='auto'?'auto':Q.get('gain'));
+// 状态总览页用：只显示单一车型（1=行人 2=轿车 3=大巴 4=货车 5=自行车 6=摩托 7=三轮车）
+if(Q.has('type')){
+  const only=+Q.get('type');
+  if(isFinite(only)&&only>=1){
+    const orig=mockFrame;
+    mockFrame=function(){
+      const f=orig();
+      f.objects=f.objects.filter(o=>o.type===only);
+      if(!f.objects.length) f.objects=[{slot:11,x:15000,y:-2200,angle:0,type:only,color:0}];
+      return f;
+    };
+  }
+}
 if(Q.get('mock')==='0') setMock(false);
 else if(lsGet('mock')==='0') setMock(false);
 else setMock(true);
