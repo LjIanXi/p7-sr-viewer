@@ -1,4 +1,4 @@
-#!/system/bin/sh
+#!/bin/sh
 # srfwd.sh —— 仪表端常驻取数转发（srfwd，Go 编译，32-bit ARM）
 #
 # 取数三档里最快的一档：

@@ -1,6 +1,15 @@
-#!/system/bin/sh
+#!/bin/sh
 # srboot.sh —— 开机引导：幂等拉起 srstream + 看门狗
 # 安装位置：/data/sr/（不放 /data/p7assist/ 里，避免被仪表助手卸载时 rm -rf 连带删掉）
+#
+# 先脱离启动脚本的会话。本脚本在等 D-Bus 就绪时可能停留 60~80 秒，
+# 若 p7boot.sh 挂在一个有控制终端的会话里退出，同会话的子进程可能收到 SIGHUP
+# 而被打断——那样自启就静默失效了。setsid 之后与 p7boot 完全解耦。
+# 仪表上 setsid 由 busybox 提供；没有就照常在前台父进程里跑（不影响启动，只是这一层不加固）。
+if [ -z "$SR_DETACHED" ] && command -v setsid >/dev/null 2>&1; then
+  SR_DETACHED=1 exec setsid sh "$0" "$@"
+fi
+
 SELF_DIR=$(cd "$(dirname "$0")" && pwd 2>/dev/null)
 [ -n "$SELF_DIR" ] || SELF_DIR=$(dirname "$0")
 [ -d "$SELF_DIR" ] || SELF_DIR=/data/sr

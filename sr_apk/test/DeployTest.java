@@ -117,6 +117,21 @@ public final class DeployTest {
         int lineCount2 = countOf(new String(Files.readAllBytes(boot.toPath()), UTF8), SrDeployer.BOOT_LINE);
         check("切模式后自启行仍只 1 条", lineCount2 == 1, "count=" + lineCount2);
 
+        // ---------- 5.5 旧格式自启行必须被替换（不能"看到标记就跳过"） ----------
+        // 老版本那行没有 >/dev/null 2>&1；已部署过的仪表重跑部署时要能升级过去，
+        // 否则永远停在旧格式（重定向缺失会让它继承 p7boot 的输出通道）。
+        String oldLine = "[ -f /data/sr/srboot.sh ] && sh /data/sr/srboot.sh &  # 旧格式（勿删）";
+        String bootLegacy = new String(Files.readAllBytes(boot.toPath()), UTF8)
+                .replace(SrDeployer.BOOT_LINE, oldLine);
+        Files.write(boot.toPath(), bootLegacy.getBytes(UTF8));
+        SrDeployer.Result r35 = d.deploy(host, port, "YOUR_FTP_USER", "YOUR_FTP_PASS", FtpClient.MODE_AUTO, 7000, quiet);
+        String bootUpg = new String(Files.readAllBytes(boot.toPath()), UTF8);
+        check("旧格式行被升级", r35.ok && bootUpg.contains(SrDeployer.BOOT_LINE), r35.summary);
+        check("升级后旧格式已消失", !bootUpg.contains("旧格式"), "");
+        check("升级后仍只 1 条", countOf(bootUpg, SrDeployer.BOOT_LINE) == 1,
+                "count=" + countOf(bootUpg, SrDeployer.BOOT_LINE));
+        check("升级保留原内容", bootUpg.contains("p7hud.sh"), "");
+
         // ---------- 6. 一键还原 ----------
         SrDeployer.Result r4 = d.restore(host, port, "YOUR_FTP_USER", "YOUR_FTP_PASS", FtpClient.MODE_AUTO, verbose);
         check("还原返回成功", r4.ok, r4.summary);

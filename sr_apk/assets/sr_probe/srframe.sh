@@ -1,4 +1,4 @@
-#!/system/bin/sh
+#!/bin/sh
 # srframe.sh —— 取一帧 SR 精简数据到 stdout（24 行 key=value）
 #
 # 相对早期版本的性能改动（提高数据帧率的关键）：

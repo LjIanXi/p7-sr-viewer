@@ -1,4 +1,4 @@
-#!/system/bin/sh
+#!/bin/sh
 # srmon.sh —— 事件驱动版 SR 取数（P1 原型）
 #
 # 与现有 srstream.sh + srframe.sh 的区别：

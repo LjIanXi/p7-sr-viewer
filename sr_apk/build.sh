@@ -94,7 +94,7 @@ fi
     -I "$AJAR" \
     --manifest AndroidManifest.xml \
     --min-sdk-version 28 --target-sdk-version 28 \
-    --version-code 43 --version-name "1.6.8" \
+    --version-code 44 --version-name "1.6.9" \
     --java build/gen \
     build/compiled/res.zip
 
@@ -124,11 +124,11 @@ mkdir -p dist
 "$BT/apksigner.bat" sign \
     --key "$TOOLS/testkey/testkey.pk8" \
     --cert "$TOOLS/testkey/testkey.x509.pem" \
-    --out "dist/SRViewer_v1.6.8.apk" \
+    --out "dist/SRViewer_v1.6.9.apk" \
     build/apk/aligned.apk
 
 echo ""
 echo "== 产物"
-ls -la "dist/SRViewer_v1.6.8.apk"
+ls -la "dist/SRViewer_v1.6.9.apk"
 echo "== assets 清单"
 find build/assets -type f | sed 's|build/assets/|  |' | sort

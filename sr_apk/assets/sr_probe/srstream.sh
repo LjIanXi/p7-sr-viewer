@@ -1,4 +1,4 @@
-#!/system/bin/sh
+#!/bin/sh
 # srstream.sh —— TCP 连接循环：仪表作为客户端主动连车机
 # 用法：srstream.sh [PEER_IP] [PORT] [PER_CONN] [MAX_CONN]
 #   默认 172.20.1.45 7000 0 0

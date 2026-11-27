@@ -32,6 +32,20 @@ javac -nowarn -encoding UTF-8 -source 8 -target 8 \
   src/com/xiaopeng/chejisr/SrDeployer.java \
   test/DeployTest.java 2>&1 | grep -av "bootstrap class path" || true
 
+# 组装测试用 assets：sr_probe 全家 + srfwd 二进制。
+# srfwd 平时不在 assets/sr_probe 下（只有 build.sh 打包时才从 sr_fwd/ 拷过去），
+# 直接拿 assets/sr_probe 当资产目录会缺它，部署器读不到就整轮失败。
+ASSETS=${SR_TEST_ASSETS:-/tmp/sr_test_assets}
+rm -rf "$ASSETS"
+mkdir -p "$ASSETS/sr_probe"
+cp assets/sr_probe/* "$ASSETS/sr_probe/" 2>/dev/null || true
+if [ -f ../sr_fwd/srfwd ]; then
+    cp ../sr_fwd/srfwd "$ASSETS/sr_probe/srfwd"
+else
+    echo "!! 缺 ../sr_fwd/srfwd（先编译仪表端：cd sr_fwd && GOOS=linux GOARCH=arm GOARM=7 go build）"
+    exit 1
+fi
+
 run_round() {
     name="$1"
     port="$2"
@@ -48,7 +62,7 @@ run_round() {
     sleep 1.5
     head -1 /tmp/fakeftp_$port.log
 
-    if java -cp "out_test;$AJAR_WIN" com.xiaopeng.chejisr.DeployTest 127.0.0.1 "$port" "$root" assets/sr_probe "$expect"; then
+    if java -cp "out_test;$AJAR_WIN" com.xiaopeng.chejisr.DeployTest 127.0.0.1 "$port" "$root" "$ASSETS/sr_probe" "$expect"; then
         ok=1
     else
         ok=0

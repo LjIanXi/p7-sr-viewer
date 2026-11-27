@@ -1,4 +1,4 @@
-#!/system/bin/sh
+#!/bin/sh
 # srwatch.sh —— 30 s 周期看门狗：取数进程消失则重拉
 #
 # 进程存活判定用 pid 文件 + kill -0，不再依赖 ps 的 cmdline 列：

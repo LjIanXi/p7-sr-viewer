@@ -45,12 +45,16 @@ public final class SrDeployer {
 
     /**
      * 自启行做成「一条自带注释」的完整行：
-     *   [ -f /data/sr/srboot.sh ] && sh /data/sr/srboot.sh &  # 车机SR 开机自启（勿删）
+     *   [ -f /data/sr/srboot.sh ] && sh /data/sr/srboot.sh >/dev/null 2>&1 &  # 车机SR 开机自启（勿删）
      * 这样 grep 路径就能把整行（含注释）一次删干净，不用再单独处理注释行 ——
      * 仪表 shell 是 busybox，中文字符串做 grep 匹配容易受 locale 影响，能少一处是一处。
+     *
+     * 末尾的 & 是硬要求：`A && B &` 在 POSIX 里是 `(A && B) &`，异步列表退出码恒为 0。
+     * 所以 /data/sr/srboot.sh 不存在、或它自己语法错误，都不会让 p7boot.sh 在 set -e
+     * 下中途退出（那会连带干掉它后面所有自启项）。重定向则是不继承 p7boot 的输出通道。
      */
     public static final String BOOT_LINE =
-            "[ -f /data/sr/srboot.sh ] && sh /data/sr/srboot.sh &  # 车机SR 开机自启（勿删）";
+            "[ -f /data/sr/srboot.sh ] && sh /data/sr/srboot.sh >/dev/null 2>&1 &  # 车机SR 开机自启（勿删）";
     /** 判断标志：行里出现这个路径就说明是我们装的 */
     public static final String MARK = "/data/sr/srboot.sh";
     /** 旧版（寄生在 p7assist/probe 下，两行格式）的标记，部署/还原时一并清掉 */
@@ -227,16 +231,25 @@ public final class SrDeployer {
             boolean bootOk = false;
             if (boot != null) {
                 String txt = new String(boot, UTF8);
-                if (txt.contains(MARK)) {
-                    sink.log("p7boot.sh 已有 SR 自启入口，跳过");
+                // 按整行精确比对，而不是"含 MARK 就跳过"：
+                // 老版本那行没有 >/dev/null 2>&1，只判 MARK 的话已经部署过的仪表
+                // 永远升不到新格式（30510 不通时 srbootinstall.sh 也跑不到，只有这条路）。
+                boolean upToDate = false;
+                for (String ln : txt.split("\n", -1)) {
+                    if (ln.trim().equals(BOOT_LINE.trim())) { upToDate = true; break; }
+                }
+                if (upToDate) {
+                    sink.log("p7boot.sh 自启入口已是最新，跳过");
                     bootOk = true;
                 } else {
-                    String cleaned = stripAutostart(txt);      // 先清掉旧版标记
+                    String cleaned = stripAutostart(txt);      // 清掉旧版标记 / 旧格式行
                     String nl = cleaned.endsWith("\n") ? "" : "\n";
                     String appended = cleaned + nl + BOOT_LINE + "\n";
                     try {
                         ftp.put(P7BOOT, appended.getBytes(UTF8));
-                        sink.log("已追加 SR 自启入口到 p7boot.sh（兜底）");
+                        sink.log(txt.contains(MARK)
+                                ? "已把 p7boot.sh 的旧自启行替换为新格式（兜底）"
+                                : "已追加 SR 自启入口到 p7boot.sh（兜底）");
                         bootOk = true;
                     } catch (IOException e) {
                         sink.log("写 p7boot.sh 失败，回滚原文：" + e.getMessage());
