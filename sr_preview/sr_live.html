@@ -808,11 +808,10 @@ const OBJ_MODELS={
 // 而白模是薄壳，透明通道下正反两层会叠加/z-fighting，车顶和侧面出现斑驳的脏块。
 // 代价是断流渐隐时白模不做淡出，跟着整层一起消失即可。
 const gltfPaint=regFade(srPaint.clone(),1);
-const gltfGlass=regFade(srGlass.clone(),1);
 const gltfTire =regFade(srTire.clone(),1);
 const gltfLamp =regFade(new THREE.MeshStandardMaterial(
   {color:0x7d2222,roughness:0.45,metalness:0}),1);
-[gltfPaint,gltfGlass,gltfTire,gltfLamp].forEach(m=>{
+[gltfPaint,gltfTire,gltfLamp].forEach(m=>{
   m.side=THREE.DoubleSide;
   m.transparent=false;
   m.opacity=1;
@@ -845,10 +844,13 @@ function dressGltf(root){
       o.geometry.computeVertexNormals();
       o.geometry.userData.nrmFixed=1;
     }
+    // 只有车轮保留深色，其余一律车身漆。
+    // 原厂白模的部件分块跟名字对不上：轿车的 CS_RF/RB/LF/LB 除了侧窗还含外后视镜，
+    // 货车的 CA_RF/LF 在车头（前脸格栅），大巴的 CA_RB/RF 是车身面板 ——
+    // 一律当车窗涂深色，这些地方就会莫名其妙发黑。
     if(/[_-](WF|WB)\d*(\.|$)/i.test(n)) o.material=gltfTire;       // 轮（前后轴，左右合并）
-    else if(/[_-](RF|RB|LF|LB)(\.|$)/i.test(n)) o.material=gltfGlass; // 车窗
     else if(/stop|direction|emergency/i.test(n)) o.material=gltfLamp;  // 刹车灯/转向灯/应急灯
-    else o.material=gltfPaint;                                     // 车身
+    else o.material=gltfPaint;                                     // 车身（含车窗、后视镜、前脸）
     // 只投射不接收：薄壳 + receiveShadow 会在阴影贴图上产生自阴影 acne
     o.castShadow=true;o.receiveShadow=false;
   });
