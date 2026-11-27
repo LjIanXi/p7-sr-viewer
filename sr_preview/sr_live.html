@@ -1375,9 +1375,12 @@ function updateLanes(lines,order){
   lastLaneGain=lg;
   // 记录本帧最长一条线画到哪里，面板直接显示，便于现场核对"预测有没有过头"
   let pmax=0, dmax=0;
+  const live={};
   for(const id of SR.LANE_IDS){
     const l=map[id];
-    if(!l){laneMesh[id].mesh.visible=false;delete c0Filt[id];continue;}
+    if(!l){laneMesh[id].mesh.visible=false;delete c0Filt[id];delete laneC0[id];continue;}
+    if((l.status|0)>0) live[id]=true;
+    else{ delete laneC0[id]; }   // 无效线的滤波值不再作为路面宽度依据
     const raw=(l.coeff&&isFinite(l.coeff[0]))?(l.coeff[0]/1000):0;   // 帧内 c0 为 mm
     const ln=+l.len||0;
     if((l.status|0)>0){
@@ -1388,15 +1391,20 @@ function updateLanes(lines,order){
     updateLane(id,c0f,(l.status|0)>0,lg,ln);
   }
   predEnd=pmax; dataEndMax=dmax;
-  updateRoadLines(lg,maxLen);
+  updateRoadLines(lg,maxLen,live);
 }
 
 // 路面：宽度跟着 ll↔rr 的实际间距走，长度跟着最长那条线走（updateLane 内部按 maxLen 算）。
 // 走的是和车道线同一个 updateLane，所以曲率、远端预测、两端渐隐全都自动一致。
 const laneC0={};
-function updateRoadLines(lg,maxLen){
+function updateRoadLines(lg,maxLen,live){
   const R=laneMesh['road'];
   if(!R) return;
+  // 必须按「本帧真实有效的线」判据，不能用 laneC0 里残留的旧值：
+  // 断流时 updateLanes 只删了 c0Filt、没删 laneC0，路面会继续拿上一帧的
+  // 宽度画；数据恢复瞬间 laneC0 立刻刷新、路面跟着跳，而车道线要从旧值
+  // 平滑过渡 —— 于是出现「路面先铺开、车道线后跟上」的错层。
+  if(!live||!live.ll||!live.rr){ R.mesh.visible=false; return; }
   const L0=laneC0['ll'], R0=laneC0['rr'];
   if(L0==null||R0==null){ R.mesh.visible=false; return; }
   R.hw=Math.abs(R0-L0)/2+0.25;          // 覆盖到两条车道线的外沿
@@ -1485,12 +1493,32 @@ makeSedan(0,SEDAN.WB,true);
 // --- 5.6 保活 / 渐隐 ---
 let lastFrameAt=0,frameCount=0,lastFrame=null,curFade=1,lastLaneGain=null,predEnd=0,dataEndMax=0;
 let hzT0=performance.now(),hzN0=0,hzVal=0;   // 数据帧率统计
+// 断流渐隐：age 超过 HOLD 后线性降到 0；数据恢复时不能一帧跳回 1，
+// 否则车道线/路面会整层硬切出现，看起来像「从现有线分出一条向外扩展」。
+// 用一个独立状态做 250ms 平滑回升。
 function computeFade(now){
   if(!lastFrameAt)return 0;
   const age=now-lastFrameAt;
   if(age>SR.FADE_MS)return 0;
   if(age>SR.HOLD_MS)return 1-(age-SR.HOLD_MS)/(SR.FADE_MS-SR.HOLD_MS);
   return 1;
+}
+function stepFade(now,dtMs){
+  const target=computeFade(now);
+  if(target>curFade){
+    // 恢复：250ms 内线性升回，不再靠 250ms 心跳一帧跳变
+    curFade=Math.min(target,curFade+dtMs/250);
+  }else{
+    curFade=target;                  // 断流淡出：保持原来的时间曲线
+  }
+  applyFade(curFade);
+  // 关键：断流时 updateLanes 不会被调用，线/路面的 visible 停留在最后一帧。
+  // 等整层淡到 0 后显式隐藏它们，否则旧几何一直挂着 —— 数据恢复时
+  // 新值直接改同一组顶点，看起来就是「从旧线分出一条向外扩展」。
+  if(curFade<=0.001){
+    for(const id of SR.LANE_IDS) laneMesh[id].mesh.visible=false;
+    if(laneMesh['road']) laneMesh['road'].mesh.visible=false;
+  }
 }
 function applyFade(f){
   for(const it of srFadeMats)it.m.opacity=it.o*f;
@@ -1858,10 +1886,10 @@ function animate(){
   if(tg.x<-40) tg.x=-40; else if(tg.x>40) tg.x=40;
   if(tg.z<-40) tg.z=-40; else if(tg.z>160) tg.z=160;
   controls.update();
+  stepFade(now,dt);           // 整层渐隐：每帧推进，恢复时 250ms 平滑回升
   updateObjFade(dt);          // 目标车淡入/淡出：按真实时间推进，与数据帧率无关
   renderer.render(scene,camera);
   if(now-reportAt>250){
-    curFade=computeFade(now);applyFade(curFade);
     updateHud();reportAt=now;
   }
 }
