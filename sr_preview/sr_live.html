@@ -795,8 +795,8 @@ const srMats={paint:srPaint,glass:srGlass,tire:srTire,pant:srPant,shadow:srShado
 const OBJ_MODELS={
   // type: { url, scale, shadow:[宽,长], lampLift:尾灯上移, noLamp:隐藏尾灯, win:{y,xmax}:车窗拆分阈值 }
   1:{url:'./models/pedestrian.glb',  scale:0.96, shadow:[1.0,0.9]},   // 行人 0.60×1.83×0.92
-  2:{url:'./models/car_sedan.glb',   scale:0.78, shadow:[2.0,4.4], win:{y:0.92,xmax:1.06}},  // 轿车
-  3:{url:'./models/bus.glb',         scale:1.00, shadow:[2.5,10.0], lampLift:0.85},  // 大巴
+  2:{url:'./models/car_sedan.glb',   scale:0.78, shadow:[2.0,4.4]},  // 轿车（车窗不做银灰，整车白）
+  3:{url:'./models/bus.glb',         scale:1.00, shadow:[2.5,10.0], lampLift:0.65},  // 大巴
   4:{url:'./models/truck.glb',       scale:1.00, shadow:[2.2,5.6],  lampLift:0.70,
      noLamp:true, win:{y:1.00,xmax:1.06}},                                            // 货车
   5:{url:'./models/bicycle.glb',     scale:1.00, shadow:[1.0,1.9]},   // 自行车（含骑手）
