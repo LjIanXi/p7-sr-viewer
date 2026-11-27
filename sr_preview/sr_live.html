@@ -793,14 +793,15 @@ const srMats={paint:srPaint,glass:srGlass,tire:srTire,pant:srPant,shadow:srShado
    缩放：白模外廓比真实车辆偏大一圈（含外扩，轿车 2.39 宽 vs 真实 1.85），
    按「宽度接近真实车宽」定比例，长度自然会落在合理范围。 */
 const OBJ_MODELS={
-  // type: { url, scale, shadow:[宽,长], lampLift:尾灯上移(模型本地单位) }
+  // type: { url, scale, shadow:[宽,长], lampLift:尾灯上移, noLamp:隐藏尾灯, win:{y,xmax}:车窗拆分阈值 }
   1:{url:'./models/pedestrian.glb',  scale:0.96, shadow:[1.0,0.9]},   // 行人 0.60×1.83×0.92
-  2:{url:'./models/car_sedan.glb',   scale:0.78, shadow:[2.0,4.4]},   // 轿车 2.39×1.59×5.40
-  3:{url:'./models/bus.glb',         scale:1.00, shadow:[2.5,10.0], lampLift:0.85},  // 大巴 2.47×3.01×10.13
-  4:{url:'./models/truck.glb',       scale:1.00, shadow:[2.2,5.6],  lampLift:0.70},  // 货车 2.08×2.23×5.54
-  5:{url:'./models/bicycle.glb',     scale:1.00, shadow:[1.0,1.9]},   // 自行车 0.52×1.64×1.78（含骑手）
-  6:{url:'./models/motorcycle.glb',  scale:0.85, shadow:[1.0,2.4]},   // 摩托 0.91×1.80×2.62（含骑手）
-  7:{url:'./models/tricycle.glb',    scale:0.67, shadow:[1.9,3.4]},   // 载货三轮 2.69×2.03×4.80
+  2:{url:'./models/car_sedan.glb',   scale:0.78, shadow:[2.0,4.4], win:{y:0.92,xmax:1.06}},  // 轿车
+  3:{url:'./models/bus.glb',         scale:1.00, shadow:[2.5,10.0], lampLift:0.85},  // 大巴
+  4:{url:'./models/truck.glb',       scale:1.00, shadow:[2.2,5.6],  lampLift:0.70,
+     noLamp:true, win:{y:1.00,xmax:1.06}},                                            // 货车
+  5:{url:'./models/bicycle.glb',     scale:1.00, shadow:[1.0,1.9]},   // 自行车（含骑手）
+  6:{url:'./models/motorcycle.glb',  scale:0.85, shadow:[1.0,2.4]},   // 摩托（含骑手）
+  7:{url:'./models/tricycle.glb',    scale:0.67, shadow:[1.9,3.4]},   // 载货三轮
 };
 
 // 白模专用材质：双面 + 不透明。
@@ -826,7 +827,7 @@ function loadObjModel(type){
   if(modelCache[type]) return modelCache[type];
   const cfg=OBJ_MODELS[type]||OBJ_MODELS[2];
   modelCache[type]=new GLTFLoader().loadAsync(cfg.url)
-    .then(g=>g.scene)
+    .then(g=>{ dressGltf(g.scene,cfg); return g.scene; })   // 只处理一次，之后 clone 直接可用
     .catch(e=>{
       console.warn('[sr] 白模加载失败 '+cfg.url+'，该类型退回程序化车模：',(e&&e.message)||e);
       return null;
@@ -846,13 +847,13 @@ function isWinPart(n,o){
 
 // 部件命名不统一（CS_ / CA_ / 无前缀），按关键字 + 几何位置匹配
 function dressGltf(root,cfg){
+  const splits=[];
   root.traverse(o=>{
     if(!o.isMesh) return;
     const n=o.name||'';
     if(/shadow/i.test(n)){ o.visible=false; return; }              // 自带假阴影面片
     // 原厂导出的顶点法线是反的：车顶朝下（法线可视化呈紫红），
     // 标准材质下车顶/侧面一片死黑，看着像模型破了。按绕序重算即可。
-    // clone(true) 共享 geometry，用 userData 标记保证每个几何只算一次。
     if(o.geometry&&!o.geometry.userData.nrmFixed){
       o.geometry.computeVertexNormals();
       o.geometry.userData.nrmFixed=1;
@@ -860,6 +861,7 @@ function dressGltf(root,cfg){
     if(/[_-](WF|WB)\d*(\.|$)/i.test(n)){
       o.material=gltfTire;                                         // 轮（前后轴，左右合并）
     }else if(/stop/i.test(n)){
+      if(cfg&&cfg.noLamp){ o.visible=false; return; }              // 该车型不要尾灯
       // 只有刹车灯上色；Direction 那类不能用 —— 货车的 CA_RDirection/CA_LDirection
       // 是一条从车头贯到车尾的灯带（z -2.52~2.95），涂红会让前脸和后视镜一起变红。
       o.material=gltfLamp;
@@ -870,11 +872,43 @@ function dressGltf(root,cfg){
         o.geometry.computeBoundingBox();
         o.geometry.computeBoundingSphere();
       }
-    }else if(isWinPart(n,o)) o.material=gltfGlass;                 // 车窗（浅银灰）
-    else o.material=gltfPaint;                                     // 车身/后视镜/前脸
+    }else if(isWinPart(n,o)){
+      // 这类部件是「车门 + 车窗 + 后视镜」合在一起的整体，整块涂灰会把车门和后视镜
+      // 一起变银。按三角形的高度/横向位置拆成两块：窗留银灰，其余回到车身漆。
+      if(cfg&&cfg.win) splits.push({o:o,cut:cfg.win});
+      else o.material=gltfPaint;
+    }else o.material=gltfPaint;                                    // 车身/后视镜/前脸
     // 只投射不接收：薄壳 + receiveShadow 会在阴影贴图上产生自阴影 acne
     o.castShadow=true;o.receiveShadow=false;
   });
+  // 遍历过程中不能改树，收集完再拆
+  for(const s of splits) splitWindow(s.o,s.cut);
+}
+
+// 把 mesh 按三角形拆成「车窗」和「车身」两块。
+// y 高于阈值、且横向不超过车身（排除外后视镜，它在 x=±1.19 伸出车体）的算车窗。
+function splitWindow(o,cut){
+  const g=o.geometry, pos=g.attributes.position, idx=g.index;
+  const n3=idx?idx.count:pos.count;
+  const win=[], body=[];
+  for(let i=0;i<n3;i+=3){
+    const a=idx?idx.getX(i):i, b=idx?idx.getX(i+1):i+1, c=idx?idx.getX(i+2):i+2;
+    const y=(pos.getY(a)+pos.getY(b)+pos.getY(c))/3;
+    const ax=(Math.abs(pos.getX(a))+Math.abs(pos.getX(b))+Math.abs(pos.getX(c)))/3;
+    (y>cut.y&&ax<cut.xmax?win:body).push(a,b,c);
+  }
+  if(!win.length||!body.length){ o.material=gltfPaint; return; }  // 拆不出来就整块留白
+  const parent=o.parent; if(!parent) return;
+
+  const gw=g.clone(); gw.setIndex(win);
+  const mw=new THREE.Mesh(gw,gltfGlass);
+  mw.name=o.name+'_win';
+  mw.position.copy(o.position); mw.quaternion.copy(o.quaternion); mw.scale.copy(o.scale);
+  mw.castShadow=true; mw.receiveShadow=false;
+  parent.add(mw);
+
+  const gb=g.clone(); gb.setIndex(body);
+  o.geometry=gb; o.material=gltfPaint;
 }
 
 // 类型 → 造型（按文档 6.3 类型表：0 未知按轿车 / 1 行人 / 2 轿车 / 3 大巴 / 4 货车 / 5 自行车 / 6 摩托 / 7 三轮车）
@@ -913,7 +947,6 @@ function buildTarget(slot,type){
     }
     const inst=proto.clone(true);
     inst.rotation.y=Math.PI;                     // 车头本地 -z → 世界 +z
-    dressGltf(inst,cfg);
     inst.updateMatrixWorld(true);
     const box=new THREE.Box3().setFromObject(inst);
     const c=box.getCenter(new THREE.Vector3());
