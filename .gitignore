@@ -33,6 +33,18 @@ sr_preview/vendor/package/examples/jsm/controls/*
 !sr_preview/vendor/package/examples/jsm/geometries/
 sr_preview/vendor/package/examples/jsm/geometries/*
 !sr_preview/vendor/package/examples/jsm/geometries/RoundedBoxGeometry.js
+!sr_preview/vendor/package/examples/jsm/loaders/
+sr_preview/vendor/package/examples/jsm/loaders/*
+!sr_preview/vendor/package/examples/jsm/loaders/GLTFLoader.js
+!sr_preview/vendor/package/examples/jsm/utils/
+sr_preview/vendor/package/examples/jsm/utils/*
+!sr_preview/vendor/package/examples/jsm/utils/BufferGeometryUtils.js
+
+# ===== 车辆模型：只入库 sr_live.html 实际引用的 =====
+# models/ 下还有早期试验素材（kenney_* / polypizza_* / matrix_*.obj，合计约 4 MB），不入库。
+sr_preview/models/*
+!sr_preview/models/car_sedan.glb
+!sr_preview/models/car_suv.glb
 
 # ===== 参考素材（非本工程依赖）=====
 #

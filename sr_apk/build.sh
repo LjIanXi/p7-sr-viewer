@@ -45,6 +45,8 @@ mkdir -p build/compiled build/gen build/classes build/dex build/apk
 mkdir -p build/assets/vendor/package/build
 mkdir -p build/assets/vendor/package/examples/jsm/controls
 mkdir -p build/assets/vendor/package/examples/jsm/geometries
+mkdir -p build/assets/vendor/package/examples/jsm/loaders
+mkdir -p build/assets/vendor/package/examples/jsm/utils
 
 # ---- 1) assets：页面 + three，import 改成相对路径（不依赖 importmap，兼容旧 WebView）
 cp "$SR/vendor/package/build/three.module.js" build/assets/vendor/package/build/
@@ -57,6 +59,30 @@ sed "s|from 'three'|from '../../../build/three.module.js'|g" \
     "$SR/vendor/package/examples/jsm/geometries/RoundedBoxGeometry.js" \
     > build/assets/vendor/package/examples/jsm/geometries/RoundedBoxGeometry.js
 
+# GLTFLoader 用来加载原厂白模轿车；它内部 import 了 ../utils/BufferGeometryUtils.js，
+# 相对路径保持不变，两个文件一起拷。
+sed "s|from 'three'|from '../../../build/three.module.js'|g" \
+    "$SR/vendor/package/examples/jsm/loaders/GLTFLoader.js" \
+    > build/assets/vendor/package/examples/jsm/loaders/GLTFLoader.js
+
+sed "s|from 'three'|from '../../../build/three.module.js'|g" \
+    "$SR/vendor/package/examples/jsm/utils/BufferGeometryUtils.js" \
+    > build/assets/vendor/package/examples/jsm/utils/BufferGeometryUtils.js
+
+# ---- 1a) 车辆模型（原厂白模提取的 glb）
+# 只打实际被 sr_live.html 引用的文件。models/ 目录下还有早期的试验素材
+# （kenney_* / polypizza_* / matrix_*.obj），全拷会让 APK 从 1.5 MB 涨到 2.2 MB。
+MODELS="car_sedan.glb"
+mkdir -p build/assets/models
+for m in $MODELS; do
+  if [ -f "$SR/models/$m" ]; then
+    cp "$SR/models/$m" build/assets/models/
+    echo "   模型：$m"
+  else
+    echo "   !! 缺模型 $SR/models/$m（轿车会退回程序化车模）"
+  fi
+done
+
 python - "$SR/sr_live.html" build/assets/index.html << 'PY'
 import re, sys
 src, dst = sys.argv[1], sys.argv[2]
@@ -66,6 +92,8 @@ s = s.replace("from 'three/addons/controls/OrbitControls.js'",
               "from './vendor/package/examples/jsm/controls/OrbitControls.js'")
 s = s.replace("from 'three/addons/geometries/RoundedBoxGeometry.js'",
               "from './vendor/package/examples/jsm/geometries/RoundedBoxGeometry.js'")
+s = s.replace("from 'three/addons/loaders/GLTFLoader.js'",
+              "from './vendor/package/examples/jsm/loaders/GLTFLoader.js'")
 s = re.sub(r'<script type="importmap">.*?</script>\s*', '', s, flags=re.S)
 assert "from 'three'" not in s, "仍有 bare specifier 未替换"
 open(dst, 'w', encoding='utf-8').write(s)
@@ -94,7 +122,7 @@ fi
     -I "$AJAR" \
     --manifest AndroidManifest.xml \
     --min-sdk-version 28 --target-sdk-version 28 \
-    --version-code 44 --version-name "1.6.9" \
+    --version-code 45 --version-name "1.6.10" \
     --java build/gen \
     build/compiled/res.zip
 
@@ -124,11 +152,11 @@ mkdir -p dist
 "$BT/apksigner.bat" sign \
     --key "$TOOLS/testkey/testkey.pk8" \
     --cert "$TOOLS/testkey/testkey.x509.pem" \
-    --out "dist/SRViewer_v1.6.9.apk" \
+    --out "dist/SRViewer_v1.6.10.apk" \
     build/apk/aligned.apk
 
 echo ""
 echo "== 产物"
-ls -la "dist/SRViewer_v1.6.9.apk"
+ls -la "dist/SRViewer_v1.6.10.apk"
 echo "== assets 清单"
 find build/assets -type f | sed 's|build/assets/|  |' | sort
