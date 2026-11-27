@@ -797,7 +797,9 @@ scene.add(srRoot);
 const objPool={};
 for(const s of SR.OBJ_SLOTS){
   const g=new THREE.Group();g.visible=false;srRoot.add(g);
-  objPool[s]={g:g,type:null,gear:null};
+  // fade：当前不透明度 0~1；fadeTarget：本帧是否还有数据。
+  // mats：这辆车自己的材质副本（渐隐要改 opacity，共享材质会把自车一起改掉）
+  objPool[s]={g:g,type:null,gear:null,fade:0,fadeTarget:0,applied:-1,mats:[]};
 }
 const srMats={paint:srPaint,glass:srGlass,tire:srTire,pant:srPant,shadow:srShadowMat};
 
@@ -951,6 +953,73 @@ function buildProcedural(g,type){
 }
 
 // 按类型取白模实例。token 防止同一槽位连续换类型时旧请求回填。
+/* ---- 目标车渐隐 ----
+   目标离开本帧数据就硬切 visible=false，看起来是"啪"地消失。改成淡出/淡入：
+   - 每辆车克隆一份材质：共享材质同时被自车使用，直接改 opacity 会把自车一起改掉
+   - 用标准 transparent 做平滑透明（不用 alphaHash：实测那个方案在 45% 时是
+     一片白噪声网点，远处小目标看着像坏了）。之前避免 transparent 是因为
+     原厂白模薄壳在透明下有正反叠加斑驳 —— 但那其实是顶点法线反向造成的，
+     现在已有 computeVertexNormals 重算 + 重算法线后车身是封闭体，叠加问题已消失。
+   - 只在渐隐过程中（fade<0.999）开 transparent，不透明时关掉，避免透明排序影响
+     稳态渲染（尤其车道线那套 renderOrder）。切 transparent 会触发 shader 重编译，
+     但只在过渡起止各一次，成本可接受。
+   - 车底阴影本来就是 transparent，直接乘基础 opacity。
+*/
+function bindObjMats(pool){
+  const mats=[];
+  pool.g.traverse(o=>{
+    if(!o.isMesh||!o.material) return;
+    const src=Array.isArray(o.material)?o.material:[o.material];
+    const out=src.map(m=>{
+      const c=m.clone();
+      c.userData.baseOp=(m.opacity===undefined?1:m.opacity);
+      c.userData.wasTransparent=!!m.transparent;
+      return c;
+    });
+    o.material=Array.isArray(o.material)?out:out[0];
+    for(const c of out) mats.push(c);
+  });
+  pool.mats=mats;
+  pool.applied=-1;            // 强制下一帧重新写一次 opacity
+}
+
+const OBJ_FADE_IN=240;        // 有数据 → 淡入（ms）
+const OBJ_FADE_OUT=420;       // 丢数据 → 淡出，比淡入稍慢，消失不突兀
+function updateObjFade(dtMs){
+  // 单帧最多推进 64 ms：掉帧、切后台再回来时 dt 可能上千毫秒，
+  // 不封顶的话会一帧从 1 跳到 0，等于没做渐隐。
+  const dt=Math.min(dtMs,64);
+  for(const s of SR.OBJ_SLOTS){
+    const p=objPool[s];
+    if(!p) continue;
+    if(!p.mats.length){ p.g.visible=false; continue; }
+    const tgt=p.fadeTarget;
+    let f=p.fade;
+    if(f!==tgt){
+      const k=tgt>f?OBJ_FADE_IN:OBJ_FADE_OUT;
+      const d=dtMs/k;
+      f=tgt>f?Math.min(tgt,f+d):Math.max(tgt,f-d);
+      p.fade=f;
+    }
+    if(f<=0.004){ p.g.visible=false; continue; }
+    p.g.visible=true;
+    // 再乘整层渐隐 curFade：断流时 srRoot 会整体淡出，而这批材质是 clone 出来的、
+    // 不在 srFadeMats 表里，不乘的话会出现"车道线在淡、目标车还实着"。
+    const eff=f*curFade;
+    if(p.applied!==eff){
+      const fading=eff<0.999;
+      for(const m of p.mats){
+        // 稳态（eff=1）恢复原来的 transparent 设置，不进透明队列；
+        // 渐隐过程中才打开 transparent 做平滑混合。
+        const tr=fading||m.userData.wasTransparent;
+        if(m.transparent!==tr){ m.transparent=tr; m.needsUpdate=true; }
+        m.opacity=m.userData.baseOp*eff;
+      }
+      p.applied=eff;
+    }
+  }
+}
+
 function buildTarget(slot,type){
   const g=objPool[slot].g;
   while(g.children.length)g.remove(g.children[0]);
@@ -964,6 +1033,7 @@ function buildTarget(slot,type){
     if(!proto){                                  // 加载失败 → 程序化兜底
       objPool[slot].gear=buildProcedural(g,type);
       contactShadow(g,2.0,4.6,0.6,srMats.shadow);
+      bindObjMats(objPool[slot]);
       return;
     }
     const inst=proto.clone(true);
@@ -978,6 +1048,7 @@ function buildTarget(slot,type){
     g.add(inst);
     contactShadow(g,cfg.shadow[0],cfg.shadow[1],0.6,srMats.shadow);
     objPool[slot].gear=inst;
+    bindObjMats(objPool[slot]);       // 每车独立材质 + alphaHash，供渐隐改 opacity
   });
   return g;
 }
@@ -1383,9 +1454,10 @@ function updateObjects(list){
     // 程序化车模在 rotation.y=0 时车头朝 +z（= SR 的前方），与车道朝向无关，
     // 所以这里只叠 yaw。白模车头朝本地 -z，由 buildTarget 里自己转半圈。
     pool.g.rotation.y=pool.yaw*Math.PI/180;
-    pool.g.visible=true;seen[o.slot]=1;
+    // 不再直接 visible=true：交给 updateObjFade 按 fadeTarget 做淡入淡出
+    pool.fadeTarget=1;seen[o.slot]=1;
   }
-  for(const s of SR.OBJ_SLOTS)if(!seen[s])objPool[s].g.visible=false;
+  for(const s of SR.OBJ_SLOTS)if(!seen[s])objPool[s].fadeTarget=0;
 }
 
 // --- 5.5 自车（后轴中心落在原点：车体需前移 WB）---
@@ -1451,6 +1523,27 @@ window.__SR={
     };
   },
   setMock:function(v){setMock(!!v);return mockOn;},
+  /** 目标车渐隐调试：读某槽位的 fade/材质状态 */
+  objInfo:function(slot){
+    const p=objPool[slot]; if(!p) return null;
+    const m=p.mats&&p.mats[0];
+    return {fade:+p.fade.toFixed(3),tgt:p.fadeTarget,mats:p.mats?p.mats.length:0,
+            vis:p.g.visible,op:m?+m.opacity.toFixed(3):-1,
+            base:m?m.userData.baseOp:-1,alphaHash:m?!!m.alphaHash:false,
+            applied:p.applied,curFade:+curFade.toFixed(3)};
+  },
+  /** 目标车渐隐调试：手动推进一帧渐变（headless / 后台标签页 rAF 被节流时用） */
+  objFadeStep:function(ms,slot){
+    updateObjFade(ms||16);
+    return window.__SR.objInfo(slot===undefined?8:slot);
+  },
+  /** 目标车渐隐调试：把某槽位钉在指定不透明度（0~1），用于目视检查中间态 */
+  objFade:function(slot,v){
+    const p=objPool[slot]; if(!p) return null;
+    p.fade=p.fadeTarget=Math.max(0,Math.min(1,+v));
+    p.applied=-1;
+    return window.__SR.objInfo(slot);
+  },
   /** 当前相机状态（现场排查视角问题用） */
   view:function(){
     return {pos:camera.position.toArray(),tgt:controls.target.toArray(),moved:userMoved,
@@ -1732,6 +1825,7 @@ function animate(){
   if(tg.x<-40) tg.x=-40; else if(tg.x>40) tg.x=40;
   if(tg.z<-40) tg.z=-40; else if(tg.z>160) tg.z=160;
   controls.update();
+  updateObjFade(dt);          // 目标车淡入/淡出：按真实时间推进，与数据帧率无关
   renderer.render(scene,camera);
   if(now-reportAt>250){
     curFade=computeFade(now);applyFade(curFade);
