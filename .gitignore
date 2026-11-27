@@ -45,6 +45,13 @@ sr_preview/vendor/package/examples/jsm/utils/*
 sr_preview/models/*
 !sr_preview/models/car_sedan.glb
 !sr_preview/models/car_suv.glb
+!sr_preview/models/bus.glb
+!sr_preview/models/truck.glb
+!sr_preview/models/bicycle.glb
+!sr_preview/models/motorcycle.glb
+!sr_preview/models/tricycle.glb
+!sr_preview/models/pedestrian.glb
+!sr_preview/models/cone.glb
 
 # ===== 参考素材（非本工程依赖）=====
 #

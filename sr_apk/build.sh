@@ -72,7 +72,7 @@ sed "s|from 'three'|from '../../../build/three.module.js'|g" \
 # ---- 1a) 车辆模型（原厂白模提取的 glb）
 # 只打实际被 sr_live.html 引用的文件。models/ 目录下还有早期的试验素材
 # （kenney_* / polypizza_* / matrix_*.obj），全拷会让 APK 从 1.5 MB 涨到 2.2 MB。
-MODELS="car_sedan.glb"
+MODELS="car_sedan.glb bus.glb truck.glb bicycle.glb motorcycle.glb tricycle.glb pedestrian.glb cone.glb"
 mkdir -p build/assets/models
 for m in $MODELS; do
   if [ -f "$SR/models/$m" ]; then
@@ -122,7 +122,7 @@ fi
     -I "$AJAR" \
     --manifest AndroidManifest.xml \
     --min-sdk-version 28 --target-sdk-version 28 \
-    --version-code 45 --version-name "1.6.10" \
+    --version-code 46 --version-name "1.6.11" \
     --java build/gen \
     build/compiled/res.zip
 
@@ -152,11 +152,11 @@ mkdir -p dist
 "$BT/apksigner.bat" sign \
     --key "$TOOLS/testkey/testkey.pk8" \
     --cert "$TOOLS/testkey/testkey.x509.pem" \
-    --out "dist/SRViewer_v1.6.10.apk" \
+    --out "dist/SRViewer_v1.6.11.apk" \
     build/apk/aligned.apk
 
 echo ""
 echo "== 产物"
-ls -la "dist/SRViewer_v1.6.10.apk"
+ls -la "dist/SRViewer_v1.6.11.apk"
 echo "== assets 清单"
 find build/assets -type f | sed 's|build/assets/|  |' | sort

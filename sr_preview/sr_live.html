@@ -780,69 +780,83 @@ for(const s of SR.OBJ_SLOTS){
 }
 const srMats={paint:srPaint,glass:srGlass,tire:srTire,pant:srPant,shadow:srShadowMat};
 
-/* ---- 原厂白模轿车（glb）----
-   从「原厂白模提取-8种SR用」里取 2.glb（唯一的三厢轿车：长 5.40 / 高 1.59）。
-   各部件按命名分块：CS_Car / CS_Trunk / CS_Bonnet 车身，CS_RF/RB/LF/LB 侧窗，
-   CS_WF / CS_WB 前后轮（左右合并成一个 mesh）。
-   车头朝模型本地 -z（引擎盖 Bonnet 在 -z 端、后备箱 Trunk 在 +z 端），
-   所以挂进场景时绕 Y 转 180°，让车头朝世界 +z（SR 的「前方」）。
-   加载失败只是退回程序化车模，不影响其它类型。 */
-const SEDAN_MODEL_URL='./models/car_sedan.glb';
-// 白模外廓 2.39 宽 × 5.40 长（含外扩），比真实轿车胖一圈；
-// 0.78 后约 1.86 × 4.21，与程序化车模（1.74 × 4.52）和 3.3 m 车道宽匹配。
-const SEDAN_MODEL_SCALE=0.78;
-let sedanProto=null, sedanLoading=null;
+/* ---- 原厂白模（glb，来自「原厂白模提取-8种SR用」）----
+   按 SR 的类型表一一对应，几何全部是「车头朝本地 -z」建的（引擎盖 Bonnet 在 -z、
+   尾灯 Stop 在 +z），挂进场景时绕 Y 转 π 对上「x 向前 = worldZ 正」。
 
-function loadSedanModel(){
-  if(sedanProto) return Promise.resolve(sedanProto);
-  if(sedanLoading) return sedanLoading;
-  sedanLoading=new GLTFLoader().loadAsync(SEDAN_MODEL_URL).then(g=>{
-    sedanProto=g.scene;
-    return sedanProto;
-  }).catch(e=>{
-    console.warn('[sr] 轿车白模加载失败，退回程序化车模：',(e&&e.message)||e);
-    return null;
-  });
-  return sedanLoading;
+   两个必须处理的坑：
+   1) 部分面的法线朝内 —— 用单面材质（FrontSide）会渲染出一片破洞，必须双面。
+      巡检对照过：同一辆轿车双面完整、单面缺车头/车顶。
+   2) 行人（1.glb）和三轮车（7.glb）自带一块 2 三角形的假阴影面片（*_Shadow），
+      跟我们的 contactShadow 叠加会变成地上多一块深色方块，必须隐藏。
+
+   缩放：白模外廓比真实车辆偏大一圈（含外扩，轿车 2.39 宽 vs 真实 1.85），
+   按「宽度接近真实车宽」定比例，长度自然会落在合理范围。 */
+const OBJ_MODELS={
+  // type: { url, scale, shadow:[宽,长] }
+  1:{url:'./models/pedestrian.glb',  scale:0.96, shadow:[1.0,0.9]},   // 行人 0.60×1.83×0.92
+  2:{url:'./models/car_sedan.glb',   scale:0.78, shadow:[2.0,4.4]},   // 轿车 2.39×1.59×5.40
+  3:{url:'./models/bus.glb',         scale:1.00, shadow:[2.5,10.0]},  // 大巴 2.47×3.01×10.13
+  4:{url:'./models/truck.glb',       scale:1.00, shadow:[2.2,5.6]},   // 货车 2.08×2.23×5.54
+  5:{url:'./models/bicycle.glb',     scale:1.00, shadow:[1.0,1.9]},   // 自行车 0.52×1.64×1.78（含骑手）
+  6:{url:'./models/motorcycle.glb',  scale:0.85, shadow:[1.0,2.4]},   // 摩托 0.91×1.80×2.62（含骑手）
+  7:{url:'./models/tricycle.glb',    scale:0.67, shadow:[1.9,3.4]},   // 载货三轮 2.69×2.03×4.80
+};
+
+// 白模专用材质：双面 + 不透明。
+// 不能直接用 srPaint/srGlass/srTire —— 那几个是 transparent:true（给渐隐用），
+// 而白模是薄壳，透明通道下正反两层会叠加/z-fighting，车顶和侧面出现斑驳的脏块。
+// 代价是断流渐隐时白模不做淡出，跟着整层一起消失即可。
+const gltfPaint=regFade(srPaint.clone(),1);
+const gltfGlass=regFade(srGlass.clone(),1);
+const gltfTire =regFade(srTire.clone(),1);
+const gltfLamp =regFade(new THREE.MeshStandardMaterial(
+  {color:0x7d2222,roughness:0.45,metalness:0}),1);
+[gltfPaint,gltfGlass,gltfTire,gltfLamp].forEach(m=>{
+  m.side=THREE.DoubleSide;
+  m.transparent=false;
+  m.opacity=1;
+  m.depthWrite=true;
+});
+
+const modelCache={};
+function loadObjModel(type){
+  if(modelCache[type]) return modelCache[type];
+  const cfg=OBJ_MODELS[type]||OBJ_MODELS[2];
+  modelCache[type]=new GLTFLoader().loadAsync(cfg.url)
+    .then(g=>g.scene)
+    .catch(e=>{
+      console.warn('[sr] 白模加载失败 '+cfg.url+'，该类型退回程序化车模：',(e&&e.message)||e);
+      return null;
+    });
+  return modelCache[type];
 }
 
-function dressSedanModel(root){
+// 部件命名不统一（CS_ / CA_ / 无前缀），按关键字宽松匹配
+function dressGltf(root){
   root.traverse(o=>{
     if(!o.isMesh) return;
-    const n=(o.name||'').replace(/^CS_/i,'').toUpperCase();
-    if(n==='RF'||n==='RB'||n==='LF'||n==='LB') o.material=srMats.glass;
-    else if(n==='WF'||n==='WB') o.material=srMats.tire;
-    else o.material=srMats.paint;
-    o.castShadow=true;o.receiveShadow=true;
-  });
-}
-
-// 用白模替换掉 g 里已有的程序化车模（异步：加载完成前先显示程序化那台）
-function useSedanModel(g){
-  loadSedanModel().then(proto=>{
-    if(!proto||g.userData.sedanModel) return;
-    g.userData.sedanModel=1;
-    while(g.children.length) g.remove(g.children[0]);
-    const inst=proto.clone(true);
-    // 车头朝向由 updateObjects 统一加 π 处理（本地 -z → 世界 +z），这里不再单独旋转，
-    // 否则程序化占位车与白模会一正一反。
-    dressSedanModel(inst);
-    inst.updateMatrixWorld(true);
-    const box=new THREE.Box3().setFromObject(inst);
-    const c=box.getCenter(new THREE.Vector3());
-    const S=SEDAN_MODEL_SCALE;
-    inst.scale.setScalar(S);
-    // 居中到原点、贴地：包围盒中心 x/z 归零，底面对齐 y=0
-    inst.position.set(-c.x*S,-box.min.y*S,-c.z*S);
-    g.add(inst);
-    contactShadow(g,2.0,4.4,0.6,srMats.shadow);
+    const n=o.name||'';
+    if(/shadow/i.test(n)){ o.visible=false; return; }              // 自带假阴影面片
+    // 原厂导出的顶点法线是反的：车顶朝下（法线可视化呈紫红），
+    // 标准材质下车顶/侧面一片死黑，看着像模型破了。按绕序重算即可。
+    // clone(true) 共享 geometry，用 userData 标记保证每个几何只算一次。
+    if(o.geometry&&!o.geometry.userData.nrmFixed){
+      o.geometry.computeVertexNormals();
+      o.geometry.userData.nrmFixed=1;
+    }
+    if(/[_-](WF|WB)\d*(\.|$)/i.test(n)) o.material=gltfTire;       // 轮（前后轴，左右合并）
+    else if(/[_-](RF|RB|LF|LB)(\.|$)/i.test(n)) o.material=gltfGlass; // 车窗
+    else if(/stop|direction|emergency/i.test(n)) o.material=gltfLamp;  // 刹车灯/转向灯/应急灯
+    else o.material=gltfPaint;                                     // 车身
+    // 只投射不接收：薄壳 + receiveShadow 会在阴影贴图上产生自阴影 acne
+    o.castShadow=true;o.receiveShadow=false;
   });
 }
 
 // 类型 → 造型（按文档 6.3 类型表：0 未知按轿车 / 1 行人 / 2 轿车 / 3 大巴 / 4 货车 / 5 自行车 / 6 摩托 / 7 三轮车）
-function buildTarget(slot,type){
-  const g=objPool[slot].g;
-  while(g.children.length)g.remove(g.children[0]);
+// 程序化车模：只在白模加载失败时兜底
+function buildProcedural(g,type){
   curParent=g;
   let made;
   switch(type){
@@ -852,11 +866,43 @@ function buildTarget(slot,type){
     case 5: made=makeBicycle(0,0,srMats);break;
     case 6: made=makeMotorcycle(0,0,srMats);break;
     case 7: made=makeTricycle(0,0,srMats);break;
-    default: made=makeSedan(0,0,false,srMats);useSedanModel(g);break;
+    default: made=makeSedan(0,0,false,srMats);break;
   }
   curParent=scene;
-  objPool[slot].type=type;objPool[slot].gear=made;
   return made;
+}
+
+// 按类型取白模实例。token 防止同一槽位连续换类型时旧请求回填。
+function buildTarget(slot,type){
+  const g=objPool[slot].g;
+  while(g.children.length)g.remove(g.children[0]);
+  objPool[slot].type=type;
+  objPool[slot].gear=null;
+  const token=(g.userData.tok=(g.userData.tok||0)+1);
+  const cfg=OBJ_MODELS[type]||OBJ_MODELS[2];
+
+  loadObjModel(type).then(proto=>{
+    if(g.userData.tok!==token) return;          // 期间又换了类型，丢弃
+    if(!proto){                                  // 加载失败 → 程序化兜底
+      objPool[slot].gear=buildProcedural(g,type);
+      contactShadow(g,2.0,4.6,0.6,srMats.shadow);
+      return;
+    }
+    const inst=proto.clone(true);
+    inst.rotation.y=Math.PI;                     // 车头本地 -z → 世界 +z
+    dressGltf(inst);
+    inst.updateMatrixWorld(true);
+    const box=new THREE.Box3().setFromObject(inst);
+    const c=box.getCenter(new THREE.Vector3());
+    const S=cfg.scale||1;
+    inst.scale.setScalar(S);
+    // 居中到原点、贴地
+    inst.position.set(-c.x*S,-box.min.y*S,-c.z*S);
+    g.add(inst);
+    contactShadow(g,cfg.shadow[0],cfg.shadow[1],0.6,srMats.shadow);
+    objPool[slot].gear=inst;
+  });
+  return g;
 }
 
 // --- 5.2 车道线（4 条，按 c0 横向偏移，带状 BufferGeometry）---
@@ -1173,10 +1219,9 @@ function updateObjects(list){
     // 每车独立 EMA：曲率抖动时车头不会跟着抽
     if(pool.yaw==null) pool.yaw=tgt;
     else pool.yaw+=(tgt-pool.yaw)*0.25;
-    // +π：所有车型的几何都是「车头朝本地 -z」建的（程序化车模与白模一致），
-    // 转半圈才对上 SR 的「x 向前 = worldZ 正」。原来漏了这一下，
-    // 结果是前车一直车头朝着自车跑——三厢车前后近似对称，肉眼不容易发现。
-    pool.g.rotation.y=Math.PI+pool.yaw*Math.PI/180;
+    // 程序化车模在 rotation.y=0 时车头朝 +z（= SR 的前方），与车道朝向无关，
+    // 所以这里只叠 yaw。白模车头朝本地 -z，由 buildTarget 里自己转半圈。
+    pool.g.rotation.y=pool.yaw*Math.PI/180;
     pool.g.visible=true;seen[o.slot]=1;
   }
   for(const s of SR.OBJ_SLOTS)if(!seen[s])objPool[s].g.visible=false;
