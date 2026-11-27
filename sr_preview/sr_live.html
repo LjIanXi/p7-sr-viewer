@@ -29,7 +29,10 @@
   #ctrls button:hover{background:#16222f;border-color:#8fa8c0}
   #ctrls button.on{background:#1b2b38;border-color:#9fb6cc;color:#fff}
   /* SR 状态面板（左下） */
-  #panel{position:absolute;left:calc(20px*var(--u));bottom:calc(18px*var(--u));background:#0a0d12e0;border:1px solid #1c2836;
+  /* 状态面板固定放左上角：左下角是最外侧车道线穿过画面的位置，
+     面板会把左侧那条线整段压掉，看起来像"线条被路面盖住"。
+     左上角只是天空/远处地面，不压车道线。 */
+  #panel{position:absolute;left:calc(20px*var(--u));top:calc(var(--safe-top) + 62px*var(--u));bottom:auto;background:#080c12e6;border:1px solid #1c2836;
     padding:calc(11px*var(--u)) calc(14px*var(--u));border-radius:calc(9px*var(--u));
     font-size:calc(12px*var(--u));line-height:1.7;font-family:ui-monospace,Consolas,monospace;color:#a9c8e6;
     min-width:calc(322px*var(--u));pointer-events:none;z-index:60}
@@ -87,8 +90,13 @@
   body.narrow #hud{padding:var(--safe-top) calc(12px*var(--u)) calc(8px*var(--u))}
   body.narrow #hud h1{font-size:calc(13px*var(--u))}
   body.narrow #hud .sub{display:none}
-  body.narrow #panel{min-width:0;max-width:calc(304px*var(--u));padding:calc(8px*var(--u)) calc(10px*var(--u));
-    font-size:calc(11px*var(--u));line-height:1.6}
+  /* 窄屏把状态面板挪到左上角：左下角正好是最外侧车道线穿过画面的位置，
+     322 px 宽的面板会把左侧那条线整段压掉，看着像"线条被路面盖住"。
+     左上角只压远处地面，不挡车道线。 */
+  body.narrow #panel{left:calc(12px*var(--u));right:auto;
+    top:calc(var(--safe-top) + 30px*var(--u));bottom:auto;
+    min-width:0;max-width:calc(300px*var(--u));padding:calc(6px*var(--u)) calc(9px*var(--u));
+    font-size:calc(10.5px*var(--u));line-height:1.5;background:#080c12e6;color:#c2d7ea}
   body.narrow #ctrls{right:calc(10px*var(--u));bottom:calc(12px*var(--u));gap:calc(5px*var(--u))}
   body.narrow #ctrls button{min-width:calc(92px*var(--u));padding:calc(6px*var(--u)) calc(8px*var(--u));
     font-size:calc(11px*var(--u))}
@@ -311,7 +319,7 @@ function applyUiScale(){
 let viewMode='drive';
 function applyCamera(){
   const a=Math.max(0.2,innerWidth/innerHeight);
-  const base=(viewMode==='show')?44:30;
+  const base=(viewMode==='show')?44:36;
   camera.aspect=a;
   if(a>=1.1){
     camera.fov=base;
@@ -733,12 +741,12 @@ const nightSkyTex=(()=>{
 // 真正的路面由 SR 层按车道线画出来（见 roadMesh），颜色用原来的地面灰。
 // 注意：地面是 MeshStandardMaterial（受光照，实际渲染值比 color 亮约 1.25 倍），
 // 路面是 MeshBasicMaterial（不受光照，渲染值≈color）。所以两者不能照着同一个
-// 色阶取值 —— 之前的 0xb7c1ca / 0x8d99a5 名义上差 42，渲染出来只差约 30，
-// 在 1/3 屏 + 雾效下几乎看不出边界。这里按"渲染后"的观感重新拉开：
-//   地面 ≈ (245,250,255) 路肩浅灰   路面 ≈ (112,122,134) 沥青灰
-const nightGroundMat=new THREE.MeshStandardMaterial({color:0x2c4a80,roughness:1.0,metalness:0.0});
-const softGroundMat =new THREE.MeshStandardMaterial({color:0xcdd6de,roughness:1.0,metalness:0.0});
-const ROAD_HEX={soft:0x6f7985,night:0x0e1c38};   // 路面（车道线之间）的颜色，初始值与 setEnv 共用
+// 色阶取值 —— 名义值差一档，渲染后可能只差十几个色阶。
+// 参照原车 SR 的观感：地面接近白、路面是中灰，靠亮度差拉出道路轮廓。
+//   地面 ≈ (245,248,250)   路面 ≈ (120,131,145)
+const nightGroundMat=new THREE.MeshStandardMaterial({color:0x3a5a92,roughness:1.0,metalness:0.0});
+const softGroundMat =new THREE.MeshStandardMaterial({color:0xe6ecf1,roughness:1.0,metalness:0.0});
+const ROAD_HEX={soft:0x5f6a77,night:0x0a1428};   // 路面（车道线之间）的颜色，初始值与 setEnv 共用
 const groundNight=new THREE.Mesh(new THREE.PlaneGeometry(1400,1400),nightGroundMat);
 groundNight.rotation.x=-Math.PI/2;groundNight.receiveShadow=true;scene.add(groundNight);
 const groundSoft=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),softGroundMat);
@@ -1046,13 +1054,13 @@ for(const id of SR.LANE_IDS){
     const rm=regFade(new THREE.MeshBasicMaterial({
       color:ROAD_HEX.soft,transparent:true,opacity:1,
       alphaMap:laneFadeTex,
-      // 不写深度：路面与车道线只靠 renderOrder 定先后（5 → 6），
-      // 两者几何中心几乎重合，一旦都参与深度/距离排序就会逐帧抢位 → 闪烁。
+      // 不写深度：路面与车道线只靠 renderOrder 定先后（5 → 6）。
       depthWrite:false,
-      // 但深度测试要保留（被车挡住的地方不能画）。8 mm 的抬升在 60 m 外
-      // 已小于深度缓冲精度，用 polygonOffset 把路面深度整体往前推一点兜住。
-      polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
-      side:THREE.DoubleSide,fog:true}),1);   // 与车道线一起做断流渐隐，否则线淡出路面色块还在
+      // 也不用 polygonOffset：负偏移量 = factor × 深度斜率，在远处近乎水平的
+      // 地面上斜率极大，偏移会被放大到远超车道线那 2 cm 的高度差，
+      // 结果车道线在远处深度测试失败 —— 表现为「最左侧车道线被路面吃掉」。
+      // 与地面的 z-fighting 改由几何高度解决（见下面 laneMesh['road'].y）。
+      side:THREE.DoubleSide,fog:true}),1);
     const rmesh=new THREE.Mesh(rg,rm);
     // 路面必须先于车道线绘制：5 < 6。同值时按距离排序，2 cm 的高度差
     // 在画面里对应的深度差极小，排序结果会随相机抖动 —— 这是"车道线时隐时现"的来源。
@@ -1060,7 +1068,7 @@ for(const id of SR.LANE_IDS){
     srRoot.add(rmesh);
     // 路面作为 laneMesh 的成员，走与车道线完全相同的 updateLane 渲染路径；
     // 不在 SR.LANE_IDS 里，所以不会被当成第五条车道线。
-    laneMesh['road']={mesh:rmesh,geo:rg,mat:rm,hw:5,y:SR.H-0.02};
+    laneMesh['road']={mesh:rmesh,geo:rg,mat:rm,hw:5,y:SR.H-0.012};
     roadMat=rm; roadMesh=rmesh; roadGeo=rg;
   }
 }
@@ -1537,10 +1545,13 @@ function setView(v){
   if(show){
     camera.position.set(-13,12,-11);controls.target.set(0,0,24);
   }else if(a<1.1){
-    // 竖长条（1/3 屏）：相机抬高、目标压低，把天空占比从 ~35% 压到 ~20%
-    camera.position.set(0,4.8,-10.8);controls.target.set(0,0.5,12.5);
+    // 竖长条（1/3 屏）：同一套俯瞰构图，视野窄所以相机略高、目标略近
+    camera.position.set(0,15,-22);controls.target.set(0,0,6);
   }else{
-    camera.position.set(0,3.6,-12.2);controls.target.set(0,0.85,16.5);
+    // 与原车 SR 一致的「后上方俯瞰」：俯角约 19°、视距约 27 m，
+    // 自车落在画面下方居中且能看到车顶，路面从脚下一直铺到远处的消失点。
+    // 原先是 y=3.6 的近地跟车视角，路面只占很少面积，颜色差异也就看不出来。
+    camera.position.set(0,9.5,-17);controls.target.set(0,0.4,10);
   }
   applyCamera();
   if(controls&&controls.update)controls.update();
@@ -1573,14 +1584,14 @@ function setEnv(mode){
   const sh=srFadeMats.find(x=>x.m===srShadowMat);if(sh)sh.o=srShadowMat.opacity;
   if(mode==='soft'){
     scene.background=skyTex;
-    scene.fog=FOG_ON?new THREE.FogExp2(0xc2ccd6,0.0125):null;
+    scene.fog=FOG_ON?new THREE.FogExp2(0xdde3e9,0.0062):null;
     groundSoft.visible=true;groundNight.visible=false;
     roadMat.color.setHex(ROAD_HEX.soft);
-    key.intensity=1.7;rim.intensity=0.45;fill.intensity=0.4;amb.intensity=0.65;
-    renderer.toneMappingExposure=1.0;
+    key.intensity=1.7;rim.intensity=0.45;fill.intensity=0.4;amb.intensity=0.72;
+    renderer.toneMappingExposure=1.22;
   }else{
     scene.background=nightSkyTex;
-    scene.fog=FOG_ON?new THREE.FogExp2(0x14305f,0.0075):null;
+    scene.fog=FOG_ON?new THREE.FogExp2(0x1a2f52,0.0055):null;
     groundSoft.visible=false;groundNight.visible=true;
     roadMat.color.setHex(ROAD_HEX.night);
     key.intensity=2.4;rim.intensity=0.7;fill.intensity=0.3;amb.intensity=0.35;
