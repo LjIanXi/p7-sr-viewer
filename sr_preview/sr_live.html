@@ -983,8 +983,8 @@ function bindObjMats(pool){
   pool.applied=-1;            // 强制下一帧重新写一次 opacity
 }
 
-const OBJ_FADE_IN=240;        // 有数据 → 淡入（ms）
-const OBJ_FADE_OUT=420;       // 丢数据 → 淡出，比淡入稍慢，消失不突兀
+const OBJ_FADE_IN=50;         // 有数据 → 淡入（ms），要快，别让人等
+const OBJ_FADE_OUT=150;       // 丢数据 → 淡出（ms）
 // ?fade=N 冻结目标车在指定透明度（状态总览页用）；null = 正常渐变
 let fadeFreeze=null;
 function updateObjFade(dtMs){
@@ -993,7 +993,7 @@ function updateObjFade(dtMs){
       const p=objPool[s]; if(!p||!p.mats.length) continue;
       p.fade=p.fadeTarget=fadeFreeze;
       p.g.visible=fadeFreeze>0.004;
-      const eff=fadeFreeze*curFade;
+      const eff=fadeFreeze;
       if(p.applied!==eff){
         const tr=eff<0.999||p.mats[0].userData.wasTransparent;
         for(const m of p.mats){
@@ -1022,9 +1022,8 @@ function updateObjFade(dtMs){
     }
     if(f<=0.004){ p.g.visible=false; continue; }
     p.g.visible=true;
-    // 再乘整层渐隐 curFade：断流时 srRoot 会整体淡出，而这批材质是 clone 出来的、
-    // 不在 srFadeMats 表里，不乘的话会出现"车道线在淡、目标车还实着"。
-    const eff=f*curFade;
+    // 车道线/路面已不做整层渐隐，目标车只需按自己的 fade 走，不再乘 curFade。
+    const eff=f;
     if(p.applied!==eff){
       const fading=eff<0.999;
       for(const m of p.mats){
@@ -1032,7 +1031,11 @@ function updateObjFade(dtMs){
         // 渐隐过程中才打开 transparent 做平滑混合。
         const tr=fading||m.userData.wasTransparent;
         if(m.transparent!==tr){ m.transparent=tr; m.needsUpdate=true; }
-        m.opacity=m.userData.baseOp*eff;
+        // 阴影材质（带 blobTex 的）日夜基础透明度不同，取当前环境的实时值，
+        // 不要用 clone 时的旧值；这样阴影和目标车始终同步淡出。
+        let base=m.userData.baseOp;
+        if(m.map===blobTex) base=(envMode==='soft'?0.42:0.62);
+        m.opacity=base*eff;
       }
       p.applied=eff;
     }
@@ -1504,25 +1507,21 @@ function computeFade(now){
   return 1;
 }
 function stepFade(now,dtMs){
-  const target=computeFade(now);
-  if(target>curFade){
-    // 恢复：250ms 内线性升回，不再靠 250ms 心跳一帧跳变
-    curFade=Math.min(target,curFade+dtMs/250);
-  }else{
-    curFade=target;                  // 断流淡出：保持原来的时间曲线
-  }
-  applyFade(curFade);
-  // 关键：断流时 updateLanes 不会被调用，线/路面的 visible 停留在最后一帧。
-  // 等整层淡到 0 后显式隐藏它们，否则旧几何一直挂着 —— 数据恢复时
-  // 新值直接改同一组顶点，看起来就是「从旧线分出一条向外扩展」。
-  if(curFade<=0.001){
+  // 车道线/路面不做渐隐渐出：数据断了（超过保活窗口）直接隐藏，
+  // 数据回来直接显示，硬切。只有目标车按自己的 150/50ms 淡入淡出。
+  const age=lastFrameAt?(now-lastFrameAt):1e9;
+  const live=age<=SR.HOLD_MS;
+  curFade=live?1:0;
+  if(!live){
     for(const id of SR.LANE_IDS) laneMesh[id].mesh.visible=false;
     if(laneMesh['road']) laneMesh['road'].mesh.visible=false;
+    // 目标车走自己的淡出（150ms），不立刻消失
+    for(const s of SR.OBJ_SLOTS) if(objPool[s]) objPool[s].fadeTarget=0;
   }
 }
 function applyFade(f){
-  for(const it of srFadeMats)it.m.opacity=it.o*f;
-  srRoot.visible=f>0;
+  // 保留接口供外部调用；车道线/路面的透明度固定为基础值，不随 f 变化。
+  srRoot.visible=true;
 }
 
 // --- 5.7 帧注入 ---
@@ -2131,11 +2130,12 @@ if(Q.get('demo')==='fade'){
       const ph=on?(t<T_ON?'有数据':'恢复中'):'断流（淡出）';
       if(ph!==phase||on){
         phase=ph;
-        const f=window.__SR.stats().fade;
+        const oi=window.__SR.objInfo(7);
         d.innerHTML='<b style="color:'+(on?'#6fe3a4':'#ff9a6f')+'">'+ph+'</b>'
-          +'　整层透明度 <b>'+f.toFixed(2)+'</b><br>'
+          +'　车道线/路面：<b>'+(on?'显示':'隐藏')+'</b>（硬切）'
+          +'　目标车 <b>'+(oi?oi.fade.toFixed(2):'-')+'</b><br>'
           +'<span style="color:#7b8fa6;font-size:12px">'
-          +'有数据 2.5s → 断流 3.2s（完全淡出）→ 恢复 2.5s，循环播放</span>';
+          +'有数据 2.5s → 断流 3.2s → 恢复 2.5s；目标车淡出 150ms / 淡入 50ms，阴影同步</span>';
       }
     },40);
   })();
