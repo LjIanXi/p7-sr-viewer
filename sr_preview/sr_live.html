@@ -724,8 +724,11 @@ const nightSkyTex=(()=>{
   x.fillStyle=gd;x.fillRect(0,0,8,256);
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
 })();
-const nightGroundMat=new THREE.MeshStandardMaterial({color:0x152a55,roughness:1.0,metalness:0.0});
-const softGroundMat =new THREE.MeshStandardMaterial({color:0x8d99a5,roughness:1.0,metalness:0.0});
+// 地面 = 路以外的环境（草地/路肩），比路面浅一档；
+// 真正的路面由 SR 层按车道线画出来（见 roadMesh），颜色用原来的地面灰。
+const nightGroundMat=new THREE.MeshStandardMaterial({color:0x203a66,roughness:1.0,metalness:0.0});
+const softGroundMat =new THREE.MeshStandardMaterial({color:0xb7c1ca,roughness:1.0,metalness:0.0});
+const ROAD_HEX={soft:0x8d99a5,night:0x152a55};   // 路面（车道线之间）的颜色
 const groundNight=new THREE.Mesh(new THREE.PlaneGeometry(1400,1400),nightGroundMat);
 groundNight.rotation.x=-Math.PI/2;groundNight.receiveShadow=true;scene.add(groundNight);
 const groundSoft=new THREE.Mesh(new THREE.PlaneGeometry(1200,1200),softGroundMat);
@@ -974,9 +977,31 @@ const PRE_N=PRE_Z.length;
 // 之后全是外推，画越长越像"编"出来的。收到 96 m（24 点），总长 141 m。
 const FAR_N=24, FAR_STEP=4;
 const LANE_NPT=PRE_N+FAR_N;
+
+/* 沿长度方向的渐隐贴图（alphaMap，读 G 通道）：
+   近端 7% 渐入、远端 22% 渐出。车道线和路面带共用同一张。
+   canvas 底部 = v=0 = 近端（车后 -10 m），顶部 = v=1 = 远端 ——
+   three 的纹理默认 flipY，所以渐变要按「底→顶」写。 */
+const laneFadeTex=(()=>{
+  const c=document.createElement('canvas');c.width=4;c.height=256;
+  const x=c.getContext('2d');
+  const g=x.createLinearGradient(0,256,0,0);
+  g.addColorStop(0,'#000');
+  g.addColorStop(0.07,'#fff');
+  g.addColorStop(0.78,'#fff');
+  g.addColorStop(1,'#000');
+  x.fillStyle=g;x.fillRect(0,0,4,256);
+  const t=new THREE.CanvasTexture(c);
+  t.minFilter=THREE.LinearFilter;t.magFilter=THREE.LinearFilter;
+  t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
+  return t;
+})();
+
 const laneMesh={};
+let roadMesh=null, roadGeo=null, roadMat=null;
 for(const id of SR.LANE_IDS){
   const pos=new Float32Array(LANE_NPT*2*3);
+  const uv=new Float32Array(LANE_NPT*2*2);
   const idx=[];
   for(let i=0;i<LANE_NPT-1;i++){
     const a=i*2,b=i*2+1,c=(i+1)*2,d=(i+1)*2+1;
@@ -984,16 +1009,46 @@ for(const id of SR.LANE_IDS){
   }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
   geo.setIndex(idx);
   geo.computeBoundingSphere();
   const mat=regFade(new THREE.MeshBasicMaterial({
     color:SR.LANE_HEX[id],transparent:true,opacity:SR.LANE_ALPHA[id],
+    alphaMap:laneFadeTex,
     depthWrite:false,side:THREE.DoubleSide,fog:true}),SR.LANE_ALPHA[id]);
   const mesh=new THREE.Mesh(geo,mat);
   mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=6;
   srRoot.add(mesh);
   laneMesh[id]={mesh:mesh,geo:geo,mat:mat,hw:SR.LANE_HW[id]};
+  // 路面跟车道线用同一套构造（同一个循环、同样的语句），只是宽、颜色不同。
+  // 单独在外面建的那版在这里渲染不出来，换成同路径就正常。
+  if(id==='ll'){
+    const rp=new Float32Array(LANE_NPT*2*3), ru=new Float32Array(LANE_NPT*2*2), ri=[];
+    for(let i=0;i<LANE_NPT-1;i++){
+      const a=i*2,b=i*2+1,c=(i+1)*2,d=(i+1)*2+1;
+      ri.push(a,b,c, b,d,c);
+    }
+    const rg=new THREE.BufferGeometry();
+    rg.setAttribute('position',new THREE.BufferAttribute(rp,3));
+    rg.setAttribute('uv',new THREE.BufferAttribute(ru,2));
+    rg.setIndex(ri);
+    rg.computeBoundingSphere();
+    const rm=new THREE.MeshBasicMaterial({
+      color:ROAD_HEX.soft,transparent:true,opacity:1,
+      alphaMap:laneFadeTex,
+      depthWrite:true,side:THREE.DoubleSide,fog:true});
+    const rmesh=new THREE.Mesh(rg,rm);
+    rmesh.frustumCulled=false;rmesh.visible=false;rmesh.renderOrder=6;
+    srRoot.add(rmesh);
+    // 路面作为 laneMesh 的成员，走与车道线完全相同的 updateLane 渲染路径；
+    // 不在 SR.LANE_IDS 里，所以不会被当成第五条车道线。
+    laneMesh['road']={mesh:rmesh,geo:rg,mat:rm,hw:5,y:SR.H-0.02};
+    roadMat=rm; roadMesh=rmesh; roadGeo=rg;
+  }
 }
+
+const ROAD_Y=SR.H-0.004;   // 路面比车道线低 4 mm，避免 z-fighting
+
 /* ---- 车道线稳定性：量纲对齐 → 物理量滤波 → 远端圆弧 ----
    仪表 LO（Lane Order，c1,c2,c3，四条线共用）量纲未标定、逐帧抖动、偶尔整帧为 0。
 
@@ -1116,11 +1171,16 @@ function updateLane(id,c0,status,lg,len){
   const k1=lg?lg.k1:0, k2=lg?lg.k2:0, k3=lg?lg.k3:0;
   const kap=lg?lg.kap:0;
   const p=L.geo.attributes.position;
+  const uvA=L.geo.attributes.uv;
+  const Y=L.y===undefined?SR.H:L.y;   // 路面比车道线低 6 mm，靠深度自然分层
 
   // 数据段画到 LL，预测段再往外接一段（见 laneDrawPlan）
   const plan=laneDrawPlan(len,kap);
   const dataEnd=plan.dataEnd, end=plan.end;
   const C=SR.LANE_CURVE_MAX;
+  // 渐隐按「实际画到的长度」归一化，而不是按顶点序号 ——
+  // 数据短的时候后半段全是退化点，按序号算的话渐隐会落在没有面积的顶点上，看不出来。
+  const invSpan=1/Math.max(1e-3,end-SR.LANE_X0);
   let i=0, lx=c0, lz=0, z=SR.LANE_X0;
 
   // 数据段 -10 ~ dataEnd：仪表给出的三次曲线形状。
@@ -1133,8 +1193,10 @@ function updateLane(id,c0,status,lg,len){
     const off=c0+k1*s+k2*s*s+k3*s*s*s;
     // 三次项在远端会发散，横向跑太远就没有意义了，直接截断
     if(Math.abs(off)>60) break;
-    p.setXYZ(i*2, off-L.hw, SR.H, z);
-    p.setXYZ(i*2+1, off+L.hw, SR.H, z);
+    p.setXYZ(i*2, off-L.hw, Y, z);
+    p.setXYZ(i*2+1, off+L.hw, Y, z);
+    const vv=Math.min(1,Math.max(0,(z-SR.LANE_X0)*invSpan));
+    uvA.setXY(i*2,0,vv);uvA.setXY(i*2+1,1,vv);
     lx=off; lz=z; i++;
     z+=(z<C?1:FAR_STEP);
   }
@@ -1153,18 +1215,22 @@ function updateLane(id,c0,status,lg,len){
       if(th>LO_TURN_MAX) th=LO_TURN_MAX; else if(th<-LO_TURN_MAX) th=-LO_TURN_MAX;
       off+=Math.sin(th)*ds;
       zz+=Math.cos(th)*ds;
-      p.setXYZ(i*2, off-L.hw, SR.H, zz);
-      p.setXYZ(i*2+1, off+L.hw, SR.H, zz);
+      p.setXYZ(i*2, off-L.hw, Y, zz);
+      p.setXYZ(i*2+1, off+L.hw, Y, zz);
+      const vv=Math.min(1,Math.max(0,(zz-SR.LANE_X0)*invSpan));
+      uvA.setXY(i*2,0,vv);uvA.setXY(i*2+1,1,vv);
       lx=off; lz=zz; i++;
     }
   }
 
   // 兜底：剩余顶点退化到终点，避免留在原点戳出一条竖线
   for(;i<LANE_NPT;i++){
-    p.setXYZ(i*2, lx-L.hw, SR.H, lz);
-    p.setXYZ(i*2+1, lx+L.hw, SR.H, lz);
+    p.setXYZ(i*2, lx-L.hw, Y, lz);
+    p.setXYZ(i*2+1, lx+L.hw, Y, lz);
+    uvA.setXY(i*2,0,1);uvA.setXY(i*2+1,1,1);
   }
   p.needsUpdate=true;
+  uvA.needsUpdate=true;
   // 不再每帧 computeBoundingSphere：mesh.frustumCulled 已为 false，用不到它；
   // 每帧 4 条线各重算一次包围球是白扔的 CPU。
   L.mesh.visible=true;
@@ -1204,10 +1270,25 @@ function updateLanes(lines,order){
       const plan=laneDrawPlan(ln,lg.kap);
       pmax=Math.max(pmax,plan.end); dmax=Math.max(dmax,plan.dataEnd);
     }
-    updateLane(id,smoothC0(id,raw),(l.status|0)>0,lg,ln);
+    const c0f=smoothC0(id,raw); laneC0[id]=c0f;
+    updateLane(id,c0f,(l.status|0)>0,lg,ln);
   }
   predEnd=pmax; dataEndMax=dmax;
+  updateRoadLines(lg,maxLen);
 }
+
+// 路面：宽度跟着 ll↔rr 的实际间距走，长度跟着最长那条线走（updateLane 内部按 maxLen 算）。
+// 走的是和车道线同一个 updateLane，所以曲率、远端预测、两端渐隐全都自动一致。
+const laneC0={};
+function updateRoadLines(lg,maxLen){
+  const R=laneMesh['road'];
+  if(!R) return;
+  const L0=laneC0['ll'], R0=laneC0['rr'];
+  if(L0==null||R0==null){ R.mesh.visible=false; return; }
+  R.hw=Math.abs(R0-L0)/2+0.25;          // 覆盖到两条车道线的外沿
+  updateLane('road',(L0+R0)/2,true,lg,maxLen);
+}
+
 
 // --- 5.3 锥桶槽位（8295 平台 C1..C5 恒 0，默认隐藏）---
 const conePool={};
@@ -1478,12 +1559,14 @@ function setEnv(mode){
     scene.background=skyTex;
     scene.fog=FOG_ON?new THREE.FogExp2(0xc2ccd6,0.0125):null;
     groundSoft.visible=true;groundNight.visible=false;
+    roadMat.color.setHex(ROAD_HEX.soft);
     key.intensity=1.7;rim.intensity=0.45;fill.intensity=0.4;amb.intensity=0.65;
     renderer.toneMappingExposure=1.0;
   }else{
     scene.background=nightSkyTex;
     scene.fog=FOG_ON?new THREE.FogExp2(0x14305f,0.0075):null;
     groundSoft.visible=false;groundNight.visible=true;
+    roadMat.color.setHex(ROAD_HEX.night);
     key.intensity=2.4;rim.intensity=0.7;fill.intensity=0.3;amb.intensity=0.35;
     renderer.toneMappingExposure=1.0;
   }
