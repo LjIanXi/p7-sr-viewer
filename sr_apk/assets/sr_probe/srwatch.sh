@@ -70,6 +70,18 @@ alive() {
 log "watchdog start pid=$me mode=$MODE"
 while : ; do
   sleep 30
+  # 日志体积兜底：车机不可达（没装/没起/网络断）时 srfwd 会每秒写一行重试日志，
+  # 约 5 MB/天。srfwd 二进制内的错误限流要重新编译才生效，这里先按 1 MB 上限截断；
+  # srfwd 是 O_APPEND 打开，截断后会从 0 继续追加，不会留下稀疏文件。
+  for lf in srfwd.log srwatch.log boot.log srfwd.out; do
+    if [ -f "$DIR/log/$lf" ]; then
+      _sz=$(wc -c < "$DIR/log/$lf" 2>/dev/null)
+      if [ -n "$_sz" ] && [ "$_sz" -gt 1048576 ]; then
+        : > "$DIR/log/$lf"
+        log "truncate $lf ($_sz bytes)"
+      fi
+    fi
+  done
   alive && continue
   if [ -f /tmp/dbus_env ] || [ -n "$DBUS_SESSION_BUS_ADDRESS" ]; then
     case "$MODE" in

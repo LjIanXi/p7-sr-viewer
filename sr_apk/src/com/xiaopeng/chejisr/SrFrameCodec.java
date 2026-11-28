@@ -6,9 +6,10 @@ import java.util.Locale;
 /**
  * 24 行 SR 帧 → SRFrame/v1 JSON 的编解码（纯 Java，不依赖 Android，便于本地单测）。
  *
- * 帧协议（仪表侧 srparse.awk 输出，一帧固定 24 行，T= 为帧起点）：
+ * 帧协议（仪表侧 srfwd 输出，一帧固定 39 行，T= 为帧起点）：
  *   T  浮点秒（uptime）  G 挡位  S 车速 km/h  SP 限速
- *   V7..V11  type,color,x,y,angle   （x 纵向 m，y 横向 m，左为正）
+ *   V7..V26  type,color,x,y,angle   （x 纵向 m，y 横向 m，左为正）
+ *            共 20 个对象槽位；仪表实发最多 6 个（vehicle-1..6），其余留余量
  *   LS  l,r,ll,rr（0/1 有效）        LP  l,r,ll,rr（横向偏移 m → c0）
  *   LO  C1,C2,C3（四条线共用的高阶系数）  C1..C5 锥桶  S1..S6 调试旁路（忽略）
  *
@@ -22,9 +23,17 @@ import java.util.Locale;
  */
 public final class SrFrameCodec {
 
-    public static final int FRAME_LINES = 24;
+    /** 帧行数 = 4(T/G/S/SP) + OBJ_COUNT + 4(LS/LL/LP/LO) + 5(C1..C5) + 6(S1..S6) */
+    public static final int OBJ_COUNT = 20;
+    public static final int FRAME_LINES = 4 + OBJ_COUNT + 4 + 5 + 6;
+    /**
+     * 最小可解析帧行数。仪表端 srfwd 与 APK 版本可能不同步（srfwd 要单独部署），
+     * 旧版 srfwd 发 29 行、新版发 39 行；按 T= 切帧 + 这个下限判断，
+     * 两种行数都能解析，不会因为行数对不上而丢帧。
+     */
+    public static final int FRAME_LINES_MIN = 4 + 5 + 4 + 5 + 6;   // 24 行（仅 5 个对象的历史格式）
     public static final String SCHEMA = "SRFrame/v1";
-    /** 槽位顺序：V7..V11 → slot 7..11 */
+    /** 对象槽位：V7..V26 → slot 7..26（仪表实发最多 6 个，其余留余量） */
     private static final int SLOT_FIRST = 7;
     /** 车道线 id 与 LP / LS 四元组的对应顺序 */
     private static final String[] LANE_IDS = {"l", "r", "ll", "rr"};
@@ -33,14 +42,14 @@ public final class SrFrameCodec {
 
     /** 解析一帧（行数组）为 JSON；行数不足或无法解析返回 null。 */
     public static String toJson(List<String> lines, long tsRecvMs) {
-        if (lines == null || lines.size() < FRAME_LINES) return null;
+        if (lines == null || lines.size() < FRAME_LINES_MIN) return null;
 
         double speed = 0, limit = 0;
         double[] ls = new double[4];
         double[] lp = new double[4];
         double[] ll = new double[4];
         double[] lo = new double[3];
-        String[] v = new String[5];
+        String[] v = new String[OBJ_COUNT];
 
         for (String raw : lines) {
             if (raw == null) continue;
@@ -48,14 +57,14 @@ public final class SrFrameCodec {
             if (i <= 0) continue;
             String k = raw.substring(0, i).trim();
             String val = raw.substring(i + 1).trim();
+            // V7..V26 → v[0..19]：按数字偏移落位，新增槽位不用改 switch
+            if (k.length() > 1 && k.charAt(0) == 'V' && Character.isDigit(k.charAt(1))) {
+                int idx = (int) num(k.substring(1), -1) - SLOT_FIRST;
+                if (idx >= 0 && idx < OBJ_COUNT) { v[idx] = val; continue; }
+            }
             switch (k) {
                 case "S":   speed = num(val, 0); break;
                 case "SP":  limit = num(val, 0); break;
-                case "V7":  v[0] = val; break;
-                case "V8":  v[1] = val; break;
-                case "V9":  v[2] = val; break;
-                case "V10": v[3] = val; break;
-                case "V11": v[4] = val; break;
                 case "LS":  split4(val, ls); break;
                 case "LP":  split4(val, lp); break;
                 case "LL":  split4(val, ll); break;
@@ -65,7 +74,7 @@ public final class SrFrameCodec {
         }
 
         StringBuilder objs = new StringBuilder();
-        for (int idx = 0; idx < 5; idx++) {
+        for (int idx = 0; idx < OBJ_COUNT; idx++) {
             String s = v[idx];
             if (s == null || s.isEmpty()) continue;
             String[] a = s.split(",");

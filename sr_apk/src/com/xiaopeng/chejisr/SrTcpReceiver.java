@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * SR 帧接收端：仪表侧 srstream.sh 主动 connect 本机 7000 端口，纯文本 24 行一帧。
+ * SR 帧接收端：仪表侧 srstream.sh 主动 connect 本机 7000 端口，纯文本 39 行一帧（兼容 24/29 行旧格式）。
  * 收到完整帧后交给 SrFrameCodec 转 JSON，再由调用方注入 WebView。
  *
  * 端口策略：7000 → 7001 → 7002 依次尝试（7000 可能被 P7Show 主程序占用）。
@@ -116,9 +116,9 @@ public class SrTcpReceiver implements Runnable {
         while (running && (line = r.readLine()) != null) {
             lines++;
             if (line.startsWith("T=")) {
-                // 新的帧起点：上一帧未满则丢弃
+                // 新的帧起点：上一帧只要够最小行数就解析（兼容旧版 srfwd 的 29 行）
                 if (!body.isEmpty()) {
-                    if (body.size() >= SrFrameCodec.FRAME_LINES) parseAndPush(body);
+                    if (body.size() >= SrFrameCodec.FRAME_LINES_MIN) parseAndPush(body);
                     else dropped++;
                 }
                 body.clear();
@@ -132,7 +132,7 @@ public class SrTcpReceiver implements Runnable {
             }
             // 帧外脏行（body 为空且非 T=）直接忽略
         }
-        if (body.size() >= SrFrameCodec.FRAME_LINES) parseAndPush(body);
+        if (body.size() >= SrFrameCodec.FRAME_LINES_MIN) parseAndPush(body);
         else if (!body.isEmpty()) dropped++;
         body.clear();
         pushStatus();

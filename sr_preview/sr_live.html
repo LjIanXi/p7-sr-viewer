@@ -76,7 +76,7 @@
 
   /* 三分屏（1/3 宽）档位：比 narrow 再收一档，防止字号/间距溢出 */
   /* 按钮热区用固定 CSS px：缩到 18px 后车机上很难点中 */
-  body.split-13 #tools button{width:32px;height:32px;font-size:14px}
+  body.split-13 #tools button{width:44px;height:44px;font-size:19px}
   body.split-13 #panel{font-size:calc(10.5px*var(--u));line-height:1.55}
 
   /* 控制按钮列可折叠：1/3 屏默认收起，画面保持干净 */
@@ -97,9 +97,10 @@
     top:calc(var(--safe-top) + 30px*var(--u));bottom:auto;
     min-width:0;max-width:calc(300px*var(--u));padding:calc(6px*var(--u)) calc(9px*var(--u));
     font-size:calc(10.5px*var(--u));line-height:1.5;background:#080c12e6;color:#c2d7ea}
-  body.narrow #ctrls{right:calc(10px*var(--u));bottom:calc(12px*var(--u));gap:calc(5px*var(--u))}
-  body.narrow #ctrls button{min-width:calc(92px*var(--u));padding:calc(6px*var(--u)) calc(8px*var(--u));
-    font-size:calc(11px*var(--u))}
+  // 1/3 屏按钮不再乘 --u：窄屏 u 会被抬到 0.85，12px 字乘完只剩 10px，
+  // 车机上又小又难点。这里直接给固定的可点尺寸，布局靠列宽容纳。
+  body.narrow #ctrls{right:12px;bottom:14px;gap:7px}
+  body.narrow #ctrls button{min-width:140px;padding:10px 14px;font-size:14px}
   body.narrow #perf{width:calc(268px*var(--u));max-width:calc(268px*var(--u));
     right:calc(12px*var(--u));top:calc(50px*var(--u));font-size:calc(11px*var(--u))}
 
@@ -139,6 +140,38 @@
   .dbtns button.primary{background:#12402c;border-color:#2c7a52;color:#b6f0cf}
   .dbtns button.danger{background:#3a1c22;border-color:#7a3540;color:#ffc4cc}
 
+  /* ---- 首次启动的用户协议 ---- */
+  /* 尺寸用固定 px、不乘 --u：这是必须看清并点到的法律条款，1/3 屏下不能被缩 */
+  #eulaMask{position:fixed;inset:0;z-index:9999;background:#000000b8;display:flex;
+    align-items:center;justify-content:center;padding:16px;
+    opacity:1;transition:opacity .24s ease}
+  #eulaMask.hide{opacity:0;pointer-events:none}
+  #eulaBox{width:min(580px,92vw);max-height:92vh;overflow:auto;box-sizing:border-box;
+    background:#1b1f24;border:1px solid #2d353f;border-radius:14px;
+    padding:26px 28px 22px;box-shadow:0 24px 70px #000c;color:#c9d3de}
+  #eulaBox h2{margin:0 0 14px;font-size:21px;font-weight:500;color:#fff;letter-spacing:.5px}
+  #eulaBox .lead{font-size:13.5px;color:#8f9aa6;line-height:1.75;margin:0 0 14px}
+  #eulaBox ol{margin:0;padding-left:1.35em;font-size:13px;line-height:1.95;color:#a9b4c0}
+  #eulaBox ol li{margin:0 0 2px}
+  #eulaBox a{color:#7fb4e8;text-decoration:none;word-break:break-all}
+  #eulaBox a:hover{text-decoration:underline}
+  #eulaBox .chk{display:flex;align-items:center;gap:9px;margin:20px 0 16px;
+    font-size:13.5px;color:#cfd8e3;cursor:pointer;user-select:none}
+  #eulaBox .chk input{width:16px;height:16px;accent-color:#2f9e6b;cursor:pointer;flex:none}
+  #eulaBox .btns{display:flex;gap:12px}
+  #eulaBox .btns button{flex:1;height:48px;border-radius:9px;font-size:15px;
+    cursor:pointer;border:1px solid transparent;transition:filter .15s}
+  #eulaBox .btns button:hover{filter:brightness(1.18)}
+  #eulaExit{background:#3a2226;border-color:#5d343a;color:#ef9a8c}
+  #eulaOk{background:#1f5c46;border-color:#2b7a5c;color:#d8f2e4}
+  #eulaOk:disabled{background:#2a3238;border-color:#39434d;color:#7c8894;
+    cursor:default;filter:none}
+  /* 窄窗（1/3 屏）：整体收一档，按钮仍并排 */
+  body.narrow #eulaBox{padding:20px 18px 16px;border-radius:12px}
+  body.narrow #eulaBox h2{font-size:18px;margin-bottom:10px}
+  body.narrow #eulaBox .lead{font-size:12.5px}
+  body.narrow #eulaBox ol{font-size:12px;line-height:1.85}
+  body.narrow #eulaBox .btns button{height:44px;font-size:14px}
 </style>
 </head>
 <body>
@@ -162,9 +195,9 @@
     <button id="btnSrcLive">数据：等实车（7000）</button>
     <button id="btnShow">视角：俯视陈列</button>
     <button id="btnDrive" class="on">视角：跟车行驶</button>
+    <button id="btnTop">视角：正上方（本车居中）</button>
     <button id="btnSoft" class="on">环境：柔和日光</button>
     <button id="btnNight">环境：夜间</button>
-    <button id="btnWin13">窗口：1/3 屏</button>
     <button id="btnWinFull">窗口：全屏</button>
     <button id="dpBtn">⚙ 仪表部署</button>
   </div>
@@ -230,7 +263,13 @@ scene.background=new THREE.Color(0x000000);
 const FOG_ON=new URLSearchParams(location.search).get('fog')==='1';
 scene.fog=FOG_ON?new THREE.FogExp2(0x000000,0.006):null;
 
-const camera=new THREE.PerspectiveCamera(30,innerWidth/innerHeight,0.1,500);
+// near/far 直接决定远端深度精度：深度分辨率 ≈ z²/(near·2^24)。
+// 原来 near=0.1 时，141 m（路面最远端）处只有约 12 mm 精度，而路面只比地面高
+// 16 mm —— 两者深度几乎相同，depthTest 在通过/失败间跳变，表现为远端路面闪烁
+// （识别到新车道线时路面顶点重算、临界像素重新洗牌，所以那时最明显）。
+// 场景内最近物体是自车（OrbitControls minDistance=5），near 提到 0.5 不会裁到任何东西，
+// 精度提升 5 倍（141 m 处约 2.4 mm）；far 从 500 收到 300，仍在最远 141 m 路面之外。
+const camera=new THREE.PerspectiveCamera(30,innerWidth/innerHeight,0.5,300);
 camera.position.set(0,4.8,-13.6);camera.lookAt(0,1.0,15);
 // ---- 2K 适配 ----
 // 渲染像素预算：上限 2560×1440。dpr=2 的 2K 屏若不设限会渲染到 5120×2880（4 倍开销）。
@@ -352,7 +391,19 @@ controls.rotateSpeed=1.0;
 controls.zoomSpeed=1.2;
 // 用户手动动过视角后，窗口尺寸变化不再自动重置构图（见 relayout）
 let userMoved=false;
-controls.addEventListener('start',()=>{userMoved=true;});
+controls.addEventListener('start',()=>{
+  userMoved=true;
+  // 诊断用：确认拖动手势真的到了 canvas，并核对 canvas 的 CSS 尺寸与视口是否一致。
+  if(window.console) console.log('[sr] drag start '+innerWidth+'x'+innerHeight
+    +' canvas='+renderer.domElement.clientWidth+'x'+renderer.domElement.clientHeight);
+});
+controls.addEventListener('end',()=>{
+  if(window.console) console.log('[sr] drag end polar='
+    +(controls.getPolarAngle()*180/Math.PI).toFixed(1)
+    +' pos='+camera.position.toArray().map(n=>n.toFixed(1)).join(',')
+    +' tgt='+controls.target.toArray().map(n=>n.toFixed(1)).join(',')
+    +' moved='+userMoved);
+});
 
 /* ============================================================
    1. 光照
@@ -385,9 +436,6 @@ const srPaint =new THREE.MeshStandardMaterial({color:0xe9edf2,metalness:0,roughn
 const srGlass =new THREE.MeshStandardMaterial({color:0x121922,metalness:0,roughness:0.22,transparent:true,opacity:1});
 const srTire  =new THREE.MeshStandardMaterial({color:0x1b2129,roughness:0.88,transparent:true,opacity:1});
 const srPant  =new THREE.MeshStandardMaterial({color:0xc5cfda,metalness:0,roughness:0.68,transparent:true,opacity:1});
-// SR 车下阴影（共享材质，随层统一淡出）
-const srShadowMat=new THREE.MeshBasicMaterial({transparent:true,opacity:0.55,depthWrite:false});
-
 // 渐隐登记表：m 材质，o 基准透明度
 const srFadeMats=[];
 function regFade(m,base){srFadeMats.push({m:m,o:base});return m;}
@@ -395,7 +443,7 @@ function regFade(m,base){srFadeMats.push({m:m,o:base});return m;}
 const srWinMat=regFade(new THREE.MeshStandardMaterial(
   {color:0x1b2330,metalness:0,roughness:0.3,side:THREE.DoubleSide,transparent:true,opacity:1}),1);
 
-const defMats={paint:paintMat,glass:glassMat,tire:tireMat,pant:pantMat,shadow:null};
+const defMats={paint:paintMat,glass:glassMat,tire:tireMat,pant:pantMat};
 function M4(M){return M||defMats;}
 let curParent=scene;   // maker 挂载目标（SR 槽位时临时切换）
 
@@ -423,35 +471,6 @@ function wheel(g,r,w,x,y,z,seg,mat){
   const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,w,seg||16),mat||tireMat);
   m.rotation.z=Math.PI/2;m.position.set(x,y,z);
   m.castShadow=true;m.receiveShadow=true;g.add(m);return m;
-}
-
-const blobTex=(()=>{
-  const c=document.createElement('canvas');c.width=c.height=128;
-  const x=c.getContext('2d');
-  const gd=x.createRadialGradient(64,64,4,64,64,64);
-  gd.addColorStop(0,'rgba(0,0,0,0.85)');
-  gd.addColorStop(0.55,'rgba(0,0,0,0.45)');
-  gd.addColorStop(1,'rgba(0,0,0,0)');
-  x.fillStyle=gd;x.fillRect(0,0,128,128);
-  return new THREE.CanvasTexture(c);
-})();
-srShadowMat.map=blobTex;
-const contactMeshes=[];
-function contactShadow(g,w,d,nightOpacity,sharedMat){
-  const mat=sharedMat||new THREE.MeshBasicMaterial({map:blobTex,transparent:true,opacity:(nightOpacity===undefined?0.6:nightOpacity),depthWrite:false});
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),mat);
-  m.rotation.x=-Math.PI/2;
-  // 抬到车道线（0.028）之上：路面 y=0.008 且不写深度，阴影若还停在 0.012，
-  // 远处深度测试会被路面挡掉（阴影时有时无）。0.030 + renderOrder 7 =
-  // 深度和绘制顺序都压在最上面，车压线时阴影盖线也是对的。
-  m.position.y=0.030;
-  m.renderOrder=7;
-  if(!sharedMat){
-    m.userData.night=nightOpacity===undefined?0.6:nightOpacity;
-    m.userData.soft=m.userData.night*0.34;
-    contactMeshes.push(m);
-  }
-  g.add(m);return m;
 }
 
 /* ============================================================
@@ -553,7 +572,6 @@ function makeSedan(x,z,isEgo,M){
   g.add(new THREE.Mesh(frontGlassGeo,wm));
   g.add(new THREE.Mesh(rearGlassGeo,wm));
   for(const sx of [-1,1])for(const sz of [-1,1])wheel(g,0.32,0.20,sx*0.76,0.32,sz*SEDAN.WB,20,A.tire);
-  contactShadow(g,2.0,4.8,0.6,A.shadow);
   g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);
   if(isEgo)addEgoTail(g);
   return g;
@@ -590,7 +608,6 @@ function makeVan(x,z,M){
     box(g,0.05,0.46,1.9, sx*0.965,1.42,0.35, A.glass);
   }
   for(const sx of [-1,1])for(const sz of [-1,1])wheel(g,0.36,0.20,sx*0.865,0.36,sz*VAN.WZ,20,A.tire);
-  contactShadow(g,2.1,5.2,0.6,A.shadow);
   g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
 }
 const TRUCK={CW:2.18,WW:2.28,BEV:0.06,YB:0.30,AR:0.60};
@@ -610,7 +627,6 @@ function makeTruck(x,z,M){
     wheel(g,0.40,0.24,sx*1.02,0.40,1.32,20,A.tire);
     wheel(g,0.40,0.24,sx*1.02,0.40,2.45,20,A.tire);
   }
-  contactShadow(g,2.6,7.9,0.62,A.shadow);
   g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
 }
 const busGeo=archBodyGeo({L:5.0,dep:2.38,bev:0.06,yb:0.30,yt:2.95,R:0.22,
@@ -623,7 +639,6 @@ function makeBus(x,z,M){
   box(g,1.74,1.0,0.05, 0,1.98,-5.06, A.glass);
   box(g,1.74,0.75,0.05, 0,2.05,5.06, A.glass);
   for(const sx of [-1,1])for(const sz of [-1,1])wheel(g,0.44,0.28,sx*1.10,0.44,sz*3.3,20,A.tire);
-  contactShadow(g,2.7,10.2,0.62,A.shadow);
   g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
 }
 function makeMotorcycle(x,z,M){
@@ -634,7 +649,6 @@ function makeMotorcycle(x,z,M){
   box(g,0.7,0.06,0.06, 0,1.15,-0.8, A.tire);
   box(g,0.42,0.12,0.7, 0,0.98,0.15, A.tire);
   wheel(g,0.36,0.16,0,0.36,-0.75,16,A.tire);wheel(g,0.36,0.16,0,0.36,0.75,16,A.tire);
-  contactShadow(g,1.1,2.4,0.5,A.shadow);
   g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
 }
 function makePedestrian(x,z,M){
@@ -646,10 +660,10 @@ function makePedestrian(x,z,M){
     const leg=new THREE.Mesh(new THREE.CapsuleGeometry(0.085,0.5,4,6),A.pant);leg.position.set(sx*0.11,0.35,0);leg.castShadow=true;g.add(leg);
     const arm=new THREE.Mesh(new THREE.CapsuleGeometry(0.07,0.45,4,6),A.paint);arm.position.set(sx*0.3,1.05,0);arm.castShadow=true;g.add(arm);
   }
-  contactShadow(g,0.9,0.9,0.45,A.shadow);
   g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
 }
 // 自行车：文档 type 5，尺寸 1.780 × 0.524 m（车头朝 -z）
+// 目前未挂到任何类型上（type 5 已改用摩托白模 / makeMotorcycle），保留作两轮细长造型备选。
 function makeBicycle(x,z,M){
   const A=M4(M);
   const g=new THREE.Group();
@@ -677,7 +691,6 @@ function makeBicycle(x,z,M){
     rod(g,0.048,[sx*0.10,0.60,-0.30],[sx*0.09,0.34, 0.04],A.pant);   // 小腿
     rod(g,0.048,[sx*0.11,1.28,-0.26],[sx*0.18,0.96,-0.42],A.paint);  // 手臂
   }
-  contactShadow(g,0.72,1.95,0.42,A.shadow);
   g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
 }
 // 三轮车：文档 type 7，尺寸 2.530 × 1.143 m（前单轮 + 后双轮 + 敞开货斗）
@@ -710,7 +723,6 @@ function makeTricycle(x,z,M){
     rod(g,0.046,[sx*0.11,0.42,-0.32],[sx*0.10,0.22,-0.50],A.pant);   // 小腿
     rod(g,0.046,[sx*0.12,1.10,-0.60],[sx*0.20,0.96,-0.72],A.paint);  // 手臂
   }
-  contactShadow(g,1.32,2.72,0.5,A.shadow);
   g.position.set(x,0,z);g.rotation.y=Math.PI;curParent.add(g);return g;
 }
 function addEgoTail(g){
@@ -785,7 +797,9 @@ const SR={
   LANE_HW:{ll:0.115,l:0.10,r:0.10,rr:0.115},
   LANE_HEX:{ll:0xf2f9ff,l:0xcfe0f6,r:0xcfe0f6,rr:0xf2f9ff},
   LANE_ALPHA:{ll:0.97,l:0.90,r:0.90,rr:0.97},
-  OBJ_SLOTS:[7,8,9,10,11],
+  // 对象槽位：slot 7..26 = 仪表 host-vehicle-1..20（V7..V26）。
+  // 仪表实发最多 6 个，多余槽位数据为哨兵 → 不渲染，白建的车模也只在有数据时才创建。
+  OBJ_SLOTS:[7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26],
   CONE_SLOTS:[1,2,3,4,5]
 };
 
@@ -801,17 +815,17 @@ for(const s of SR.OBJ_SLOTS){
   // mats：这辆车自己的材质副本（渐隐要改 opacity，共享材质会把自车一起改掉）
   objPool[s]={g:g,type:null,gear:null,fade:0,fadeTarget:0,applied:-1,mats:[]};
 }
-const srMats={paint:srPaint,glass:srGlass,tire:srTire,pant:srPant,shadow:srShadowMat};
+const srMats={paint:srPaint,glass:srGlass,tire:srTire,pant:srPant};
 
 /* ---- 原厂白模（glb，来自「原厂白模提取-8种SR用」）----
    按 SR 的类型表一一对应，几何全部是「车头朝本地 -z」建的（引擎盖 Bonnet 在 -z、
    尾灯 Stop 在 +z），挂进场景时绕 Y 转 π 对上「x 向前 = worldZ 正」。
 
    两个必须处理的坑：
-   1) 部分面的法线朝内 —— 用单面材质（FrontSide）会渲染出一片破洞，必须双面。
-      巡检对照过：同一辆轿车双面完整、单面缺车头/车顶。
+   1) 部分面的法线朝内 —— dressGltf 里统一 computeVertexNormals 重算后，
+      稳态双面渲染正常；渐隐时靠深度预通道只显示最外层，不露内部。
    2) 行人（1.glb）和三轮车（7.glb）自带一块 2 三角形的假阴影面片（*_Shadow），
-      跟我们的 contactShadow 叠加会变成地上多一块深色方块，必须隐藏。
+      现在车下用方向光的真实投影阴影，这块自带面片要隐藏，避免重复。
 
    缩放：白模外廓比真实车辆偏大一圈（含外扩，轿车 2.39 宽 vs 真实 1.85），
    按「宽度接近真实车宽」定比例，长度自然会落在合理范围。 */
@@ -822,7 +836,9 @@ const OBJ_MODELS={
   3:{url:'./models/bus.glb',         scale:1.00, shadow:[2.5,10.0], lampLift:0.65},  // 大巴
   4:{url:'./models/truck.glb',       scale:1.00, shadow:[2.2,5.6],  lampLift:0.70,
      noLamp:true, win:{y:1.00,xmax:1.06}},                                            // 货车
-  5:{url:'./models/bicycle.glb',     scale:1.00, shadow:[1.0,1.9]},   // 自行车（含骑手）
+  // 自行车槽位（type 5）统一用摩托白模：仪表偶尔仍会报 5，但现场没有单独的自行车模型，
+  // 直接复用摩托，避免同屏出现两种两轮造型。scale/shadow 与 type 6 保持一致。
+  5:{url:'./models/motorcycle.glb',  scale:0.85, shadow:[1.0,2.4]},   // 自行车槽位 → 摩托（含骑手）
   6:{url:'./models/motorcycle.glb',  scale:0.85, shadow:[1.0,2.4]},   // 摩托（含骑手）
   7:{url:'./models/tricycle.glb',    scale:0.67, shadow:[1.9,3.4]},   // 载货三轮
 };
@@ -846,16 +862,23 @@ const gltfLamp =regFade(new THREE.MeshStandardMaterial(
 });
 
 const modelCache={};
+// 按 url 缓存：type 5/6 现在指向同一个 glb，若按 type 缓存会把同一个文件下载两遍。
+const modelByUrl={};
 function loadObjModel(type){
   if(modelCache[type]) return modelCache[type];
   const cfg=OBJ_MODELS[type]||OBJ_MODELS[2];
-  modelCache[type]=new GLTFLoader().loadAsync(cfg.url)
-    .then(g=>{ dressGltf(g.scene,cfg); return g.scene; })   // 只处理一次，之后 clone 直接可用
-    .catch(e=>{
-      console.warn('[sr] 白模加载失败 '+cfg.url+'，该类型退回程序化车模：',(e&&e.message)||e);
-      return null;
-    });
-  return modelCache[type];
+  let p=modelByUrl[cfg.url];
+  if(!p){
+    p=new GLTFLoader().loadAsync(cfg.url)
+      .then(g=>{ dressGltf(g.scene,cfg); return g.scene; })   // 只处理一次，之后 clone 直接可用
+      .catch(e=>{
+        console.warn('[sr] 白模加载失败 '+cfg.url+'，该类型退回程序化车模：',(e&&e.message)||e);
+        return null;
+      });
+    modelByUrl[cfg.url]=p;
+  }
+  modelCache[type]=p;
+  return p;
 }
 
 // 车窗判定：名字像窗还不够，得看几何位置。
@@ -943,7 +966,7 @@ function buildProcedural(g,type){
     case 1: made=makePedestrian(0,0,srMats);break;
     case 3: made=makeBus(0,0,srMats);break;
     case 4: made=makeTruck(0,0,srMats);break;
-    case 5: made=makeBicycle(0,0,srMats);break;
+    case 5: made=makeMotorcycle(0,0,srMats);break;   // 自行车槽位也用摩托（与白模一致）
     case 6: made=makeMotorcycle(0,0,srMats);break;
     case 7: made=makeTricycle(0,0,srMats);break;
     default: made=makeSedan(0,0,false,srMats);break;
@@ -965,43 +988,76 @@ function buildProcedural(g,type){
      但只在过渡起止各一次，成本可接受。
    - 车底阴影本来就是 transparent，直接乘基础 opacity。
 */
+// 深度预通道材质：只写深度不写颜色，双面都参与，写入整车最外层轮廓的深度。
+// 半透明车身随后绘制时，内部件的深度大于外壳，会被深度测试剔除 —— 于是整车
+// 像一张图整体变淡，而不是逐面透明露出车里面的结构。
+const objPrepassMat=new THREE.MeshBasicMaterial({
+  colorWrite:false,depthWrite:true,depthTest:true,side:THREE.DoubleSide
+});
 function bindObjMats(pool){
-  const mats=[];
+  const mats=[],meshes=[];
   pool.g.traverse(o=>{
-    if(!o.isMesh||!o.material) return;
+    if(!o.isMesh||!o.material||o.userData.isPrepass) return;
     const src=Array.isArray(o.material)?o.material:[o.material];
     const out=src.map(m=>{
       const c=m.clone();
       c.userData.baseOp=(m.opacity===undefined?1:m.opacity);
       c.userData.wasTransparent=!!m.transparent;
+      c.userData.baseDepthWrite=(m.depthWrite===undefined?true:m.depthWrite);
+      c.userData.baseSide=(m.side===undefined?THREE.FrontSide:m.side);
       return c;
     });
     o.material=Array.isArray(o.material)?out:out[0];
     for(const c of out) mats.push(c);
+    o.userData.fadeBaseOrder=o.renderOrder||0;
+    meshes.push(o);
+    if(!o.children.some(c=>c.userData.isPrepass)){
+      const pm=new THREE.Mesh(o.geometry,objPrepassMat);
+      pm.userData.isPrepass=true;
+      pm.visible=false;       // 只在渐隐时开启
+      o.add(pm);
+    }
   });
   pool.mats=mats;
+  pool.meshes=meshes;
   pool.applied=-1;            // 强制下一帧重新写一次 opacity
 }
 
-const OBJ_FADE_IN=50;         // 有数据 → 淡入（ms），要快，别让人等
-const OBJ_FADE_OUT=150;       // 丢数据 → 淡出（ms）
+const OBJ_FADE_IN=100;        // 有数据 → 淡入（ms）
+const OBJ_FADE_OUT=250;       // 丢数据 → 淡出（ms）
 // ?fade=N 冻结目标车在指定透明度（状态总览页用）；null = 正常渐变
 let fadeFreeze=null;
+// 把一辆车的渐隐外观一次性写全。实时渐隐和冻结视图共用，避免两处逻辑漂移。
+function applyFadeLook(p,eff){
+  const fading=eff<0.999;
+  for(const m of p.mats){
+    const tr=fading||m.userData.wasTransparent;
+    if(m.transparent!==tr){ m.transparent=tr; m.needsUpdate=true; }
+    // 渐隐时车身关 depthWrite，深度改由预通道写：外壳深度先进缓冲，
+    // 半透明车身用 LessEqual 只通过最外层那层，内部件深度大被挡掉。
+    // 这样整车像一张图整体变淡，不会露出座椅/内壁/对面车壳。
+    const dw=fading?false:m.userData.baseDepthWrite;
+    if(m.depthWrite!==dw){ m.depthWrite=dw; m.needsUpdate=true; }
+    m.opacity=m.userData.baseOp*eff;
+  }
+  // 车身渐隐时提到 8 压在路面(5)/车道线(6)之上，稳态恢复原顺序。
+  // 同时开关预通道：它是不透明材质（先画写深度），透明车身随后画。
+  for(const mesh of p.meshes){
+    const ro=fading?8:mesh.userData.fadeBaseOrder;
+    if(mesh.renderOrder!==ro) mesh.renderOrder=ro;
+    for(const c of mesh.children){
+      if(c.userData.isPrepass&&c.visible!==fading) c.visible=fading;
+    }
+  }
+  p.applied=eff;
+}
 function updateObjFade(dtMs){
   if(fadeFreeze!==null){
     for(const s of SR.OBJ_SLOTS){
       const p=objPool[s]; if(!p||!p.mats.length) continue;
       p.fade=p.fadeTarget=fadeFreeze;
       p.g.visible=fadeFreeze>0.004;
-      const eff=fadeFreeze;
-      if(p.applied!==eff){
-        const tr=eff<0.999||p.mats[0].userData.wasTransparent;
-        for(const m of p.mats){
-          if(m.transparent!==tr){ m.transparent=tr; m.needsUpdate=true; }
-          m.opacity=m.userData.baseOp*eff;
-        }
-        p.applied=eff;
-      }
+      if(p.applied!==fadeFreeze) applyFadeLook(p,fadeFreeze);
     }
     return;
   }
@@ -1016,29 +1072,18 @@ function updateObjFade(dtMs){
     let f=p.fade;
     if(f!==tgt){
       const k=tgt>f?OBJ_FADE_IN:OBJ_FADE_OUT;
-      const d=dtMs/k;
+      const d=dt/k;
       f=tgt>f?Math.min(tgt,f+d):Math.max(tgt,f-d);
       p.fade=f;
     }
-    if(f<=0.004){ p.g.visible=false; continue; }
-    p.g.visible=true;
     // 车道线/路面已不做整层渐隐，目标车只需按自己的 fade 走，不再乘 curFade。
     const eff=f;
-    if(p.applied!==eff){
-      const fading=eff<0.999;
-      for(const m of p.mats){
-        // 稳态（eff=1）恢复原来的 transparent 设置，不进透明队列；
-        // 渐隐过程中才打开 transparent 做平滑混合。
-        const tr=fading||m.userData.wasTransparent;
-        if(m.transparent!==tr){ m.transparent=tr; m.needsUpdate=true; }
-        // 阴影材质（带 blobTex 的）日夜基础透明度不同，取当前环境的实时值，
-        // 不要用 clone 时的旧值；这样阴影和目标车始终同步淡出。
-        let base=m.userData.baseOp;
-        if(m.map===blobTex) base=(envMode==='soft'?0.42:0.62);
-        m.opacity=base*eff;
-      }
-      p.applied=eff;
-    }
+    // 车辆被重建（换类型/重新 ingest）后 applied=-1，此时 fade 可能已在低位。
+    // 必须先写全材质状态再决定是否隐藏，否则材质停在 DoubleSide/op=1，
+    // 下次淡入时第一帧会闪出实心车，淡出过程中也看不到正确的透明。
+    if(p.applied!==eff) applyFadeLook(p,eff);
+    if(f<=0.004){ p.g.visible=false; continue; }
+    p.g.visible=true;
   }
 }
 
@@ -1054,7 +1099,6 @@ function buildTarget(slot,type){
     if(g.userData.tok!==token) return;          // 期间又换了类型，丢弃
     if(!proto){                                  // 加载失败 → 程序化兜底
       objPool[slot].gear=buildProcedural(g,type);
-      contactShadow(g,2.0,4.6,0.6,srMats.shadow);
       bindObjMats(objPool[slot]);
       return;
     }
@@ -1068,7 +1112,6 @@ function buildTarget(slot,type){
     // 居中到原点、贴地
     inst.position.set(-c.x*S,-box.min.y*S,-c.z*S);
     g.add(inst);
-    contactShadow(g,cfg.shadow[0],cfg.shadow[1],0.6,srMats.shadow);
     objPool[slot].gear=inst;
     bindObjMats(objPool[slot]);       // 每车独立材质 + alphaHash，供渐隐改 opacity
   });
@@ -1108,6 +1151,49 @@ const laneFadeTex=(()=>{
   return t;
 })();
 
+/* 路面专用渐隐贴图：纵向（近端渐入/远端渐出）+ 横向左右两侧渐隐。
+   横向渐隐宽度按物理米数固定（ROAD_EDGE_FADE_M），不随路面宽度变化 ——
+   否则路面越宽渐隐区越宽、过渡越缓，3 条线就会比 4 条线显得深。
+   每帧按当前路面半宽反算出 u 方向的 edge 比例，变了才重绘。 */
+const ROAD_EDGE_FADE_M=0.45;   // 单侧渐隐物理宽度（m），小于 0.6 m 余量，停在线外
+const roadFade=(()=>{
+  const W=256,H=256,c=document.createElement('canvas');c.width=W;c.height=H;
+  const x=c.getContext('2d'),img=x.createImageData(W,H);
+  const t=new THREE.CanvasTexture(c);
+  t.minFilter=THREE.LinearFilter;t.magFilter=THREE.LinearFilter;
+  t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
+  let lastEdge=-1;
+  function redraw(edge){
+    for(let row=0;row<H;row++){
+      // 纵向：canvas 底 = v=0 近端，顶 = v=1 远端
+      const v=(H-1-row)/(H-1);
+      let fy=1;
+      if(v<0.07) fy=v/0.07;
+      else if(v>0.78) fy=(1-v)/0.22;
+      fy=Math.max(0,Math.min(1,fy));
+      for(let col=0;col<W;col++){
+        const u=col/(W-1);
+        let fx=1;
+        if(u<edge) fx=u/edge;
+        else if(u>1-edge) fx=(1-u)/edge;
+        fx=Math.max(0,Math.min(1,fx));
+        const g=Math.round(255*fy*fx), i=(row*W+col)*4;
+        img.data[i]=g;img.data[i+1]=g;img.data[i+2]=g;img.data[i+3]=255;
+      }
+    }
+    x.putImageData(img,0,0);
+    t.needsUpdate=true;
+  }
+  function setEdge(edge){
+    edge=Math.max(0.02,Math.min(0.14,edge));
+    if(Math.abs(edge-lastEdge)<0.002) return;
+    lastEdge=edge; redraw(edge);
+  }
+  setEdge(0.045);
+  return {tex:t,setEdge:setEdge};
+})();
+const roadFadeTex=roadFade.tex;
+
 const laneMesh={};
 let roadMesh=null, roadGeo=null, roadMat=null;
 for(const id of SR.LANE_IDS){
@@ -1142,26 +1228,43 @@ for(const id of SR.LANE_IDS){
     const rg=new THREE.BufferGeometry();
     rg.setAttribute('position',new THREE.BufferAttribute(rp,3));
     rg.setAttribute('uv',new THREE.BufferAttribute(ru,2));
+    // 路面要接收方向光真实阴影，必须用法线；没有 normal 时受光材质会渲染成黑色。
+    // 三角形绕序 (a,b,c)=(左,右,下行左) 的正面朝 -Y，从上方看是背面，
+    // DoubleSide 会把法线翻转；所以这里存 -Y，翻后正好 +Y 朝上受光。
+    const rn=new Float32Array(LANE_NPT*2*3);
+    for(let i=0;i<LANE_NPT*2;i++) rn[i*3+1]=-1;
+    rg.setAttribute('normal',new THREE.BufferAttribute(rn,3));
     rg.setIndex(ri);
     rg.computeBoundingSphere();
-    const rm=regFade(new THREE.MeshBasicMaterial({
-      color:ROAD_HEX.soft,transparent:true,opacity:1,
-      alphaMap:laneFadeTex,
+    // 路面用受光材质才能接收方向光的真实投影阴影（Basic 收不到阴影）。
+    // 不用 emissive：它不受阴影影响，会把投影冲淡到看不见。
+    const rm=regFade(new THREE.MeshLambertMaterial({
+      color:ROAD_HEX.soft,
+      transparent:true,opacity:1,
+      alphaMap:roadFadeTex,
       // 不写深度：路面与车道线只靠 renderOrder 定先后（5 → 6）。
       depthWrite:false,
-      // 也不用 polygonOffset：负偏移量 = factor × 深度斜率，在远处近乎水平的
-      // 地面上斜率极大，偏移会被放大到远超车道线那 2 cm 的高度差，
-      // 结果车道线在远处深度测试失败 —— 表现为「最左侧车道线被路面吃掉」。
-      // 与地面的 z-fighting 改由几何高度解决（见下面 laneMesh['road'].y）。
+      // 闪烁根因：路面离地仅 16 mm，相机 far=500 / near=0.1，透视深度缓冲在
+      // 几十米外每单位只剩几毫米分辨率，16 mm 高度差不足以稳定区分路面与地面，
+      // depthTest 随曲率导致的顶点摆动在"通过/失败"间翻转 → 路面闪。
+      // 用 polygonOffset 给路面一点固定深度偏置，把路面往相机方向推：
+      // factor=0 只取 units（不随深度斜率放大，避免远处的车道线被吃掉），
+      // units=-2 是常数级偏移，足以盖过地面深度、又远小于到车道线的 12 mm 几何差。
+      polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-2,
       side:THREE.DoubleSide,fog:true}),1);
     const rmesh=new THREE.Mesh(rg,rm);
+    rmesh.receiveShadow=true;
     // 路面必须先于车道线绘制：5 < 6。同值时按距离排序，2 cm 的高度差
     // 在画面里对应的深度差极小，排序结果会随相机抖动 —— 这是"车道线时隐时现"的来源。
     rmesh.frustumCulled=false;rmesh.visible=false;rmesh.renderOrder=5;
     srRoot.add(rmesh);
     // 路面作为 laneMesh 的成员，走与车道线完全相同的 updateLane 渲染路径；
     // 不在 SR.LANE_IDS 里，所以不会被当成第五条车道线。
-    laneMesh['road']={mesh:rmesh,geo:rg,mat:rm,hw:5,y:SR.H-0.012};
+    // 路面离地高度：SR.H-0.004 = 24 mm（原来 SR.H-0.012 = 16 mm）。
+    // 远端 z-fighting 的余量：camera near=0.5 时 141 m 处深度精度约 2.4 mm，
+    // 24 mm 间隙是精度的 10 倍，稳定通过 depthTest；与车道线（y=SR.H=28 mm）
+    // 仍差 4 mm，靠 renderOrder（路面 5 < 车道线 6）+ 都不写深度分层，不会互盖。
+    laneMesh['road']={mesh:rmesh,geo:rg,mat:rm,hw:5,y:SR.H-0.004};
     roadMat=rm; roadMesh=rmesh; roadGeo=rg;
   }
 }
@@ -1352,13 +1455,23 @@ function updateLane(id,c0,status,lg,len){
   // 每帧 4 条线各重算一次包围球是白扔的 CPU。
   L.mesh.visible=true;
 }
-// 每线横向偏移（c0）也做轻滤波：仪表 c0 抖动会让整条线左右横跳
+// 每线横向偏移（c0）也做轻滤波：仪表 c0 抖动会让整条线左右横跳。
+// 但滤波只用于「同一条线持续有效」时的抖动抑制：新出现的线必须第一帧就落在
+// 正确位置，否则会从上一状态残留的 c0 处向外缓慢扩散（两线切四线时最外侧两条
+// 从中间两条的位置展开的观感就是这么来的）。调用方负责在「不可见→可见」跳变时
+// 清掉 c0Filt，保证这里 p==null 走直接落位分支。
 const C0_ALPHA=0.28;      // 原来 0.45，20 Hz 下时间常数只有约 2 帧，抖动照透
+// 单帧横向跳变阈值（m）：超过就判定为「线身份重排」，直接落位不做平滑。
+// 变道时仪表会重新编号（原来的 l 变成 ll 之类），同一条 id 的物理线换了，
+// c0 一帧之内跳 3.5 m —— 走 EMA 就是整条线从中间向外横着扫过去，观感就是"扩散展开"。
+// 真实横移在 20 Hz 下每帧只有毫米级（0.6 m/s → 0.03 m/帧），0.9 m 的跳变不可能是连续运动。
+const C0_JUMP=0.9;
 const c0Filt={};
 function smoothC0(id,v){
   if(!isFinite(v)) return 0;
   const p=c0Filt[id];
-  if(p==null){ c0Filt[id]=v; return v; }
+  if(p==null){ c0Filt[id]=v; return v; }   // 首次 / 刚重新出现：直接落位，不做过渡
+  if(Math.abs(v-p)>C0_JUMP){ c0Filt[id]=v; return v; }   // 身份重排：同样直接落位
   const nv=p*(1-C0_ALPHA)+v*C0_ALPHA;
   c0Filt[id]=nv;
   return nv;
@@ -1382,36 +1495,64 @@ function updateLanes(lines,order){
   for(const id of SR.LANE_IDS){
     const l=map[id];
     if(!l){laneMesh[id].mesh.visible=false;delete c0Filt[id];delete laneC0[id];continue;}
-    if((l.status|0)>0) live[id]=true;
-    else{ delete laneC0[id]; }   // 无效线的滤波值不再作为路面宽度依据
+    const on=(l.status|0)>0;
+    if(on) live[id]=true;
+    else{ delete laneC0[id]; }
+    // 无效帧不能喂给滤波器：仪表在线未识别时可能给出 c0≈0 之类的占位值，
+    // 一旦被 smoothC0 吃进去，等这条线转为有效就要从那个值慢慢爬到真实位置
+    // —— 表现为「最外侧线从中间两条的位置向外展开」。无效即清空，
+    // 保证转为有效时 p==null、第一帧直接落在正确位置，没有任何过渡动画。
+    if(!on) delete c0Filt[id];
     const raw=(l.coeff&&isFinite(l.coeff[0]))?(l.coeff[0]/1000):0;   // 帧内 c0 为 mm
     const ln=+l.len||0;
-    if((l.status|0)>0){
+    if(on){
       const plan=laneDrawPlan(ln,lg.kap);
       pmax=Math.max(pmax,plan.end); dmax=Math.max(dmax,plan.dataEnd);
     }
-    const c0f=smoothC0(id,raw); laneC0[id]=c0f;
-    updateLane(id,c0f,(l.status|0)>0,lg,ln);
+    // 只在有效帧上推进滤波；无效帧不参与，避免污染
+    const c0f=on?smoothC0(id,raw):raw;
+    if(on) laneC0[id]=c0f;
+    updateLane(id,c0f,on,lg,ln);
   }
   predEnd=pmax; dataEndMax=dmax;
   updateRoadLines(lg,maxLen,live);
 }
 
-// 路面：宽度跟着 ll↔rr 的实际间距走，长度跟着最长那条线走（updateLane 内部按 maxLen 算）。
-// 走的是和车道线同一个 updateLane，所以曲率、远端预测、两端渐隐全都自动一致。
+// 路面：只要本帧识别到至少一条有效车道线就渲染。
+//   ≥2 条：取最左、最右两条的间距定宽度，覆盖到外沿。
+//   1 条 ：以该线为一侧边界，往自车一侧（横向 0）延拓，半宽按常规路面限宽。
+// 长度跟着最长那条线走（updateLane 内部按 maxLen 算），曲率/预测/两端渐隐与车道线一致。
 const laneC0={};
+const ROAD_SINGLE_HW=2.25;    // 单条线时路面半宽上限（m）：自车半宽约 0.93 + 车道余量
+const ROAD_FADE_PAD=0.35;     // 两侧横向渐隐额外加宽（m），避免渐隐吃掉有效视觉宽度
 function updateRoadLines(lg,maxLen,live){
   const R=laneMesh['road'];
   if(!R) return;
-  // 必须按「本帧真实有效的线」判据，不能用 laneC0 里残留的旧值：
-  // 断流时 updateLanes 只删了 c0Filt、没删 laneC0，路面会继续拿上一帧的
-  // 宽度画；数据恢复瞬间 laneC0 立刻刷新、路面跟着跳，而车道线要从旧值
-  // 平滑过渡 —— 于是出现「路面先铺开、车道线后跟上」的错层。
-  if(!live||!live.ll||!live.rr){ R.mesh.visible=false; return; }
-  const L0=laneC0['ll'], R0=laneC0['rr'];
-  if(L0==null||R0==null){ R.mesh.visible=false; return; }
-  R.hw=Math.abs(R0-L0)/2+0.25;          // 覆盖到两条车道线的外沿
-  updateLane('road',(L0+R0)/2,true,lg,maxLen);
+  // 只用本帧真实有效的线，不用 laneC0 残留旧值（断流时会留下上一帧宽度）。
+  const ids=SR.LANE_IDS.filter(id=>live&&live[id]&&laneC0[id]!=null&&isFinite(laneC0[id]));
+  if(!ids.length){ R.mesh.visible=false; return; }
+  // laneC0 是横向坐标（m），左为正、右为负；按坐标排序取两端。
+  ids.sort((a,b)=>laneC0[a]-laneC0[b]);   // 升序：最右 → 最左
+  const right=laneC0[ids[0]], left=laneC0[ids[ids.length-1]];
+  let c,hw;
+  if(ids.length>=2){
+    c=(left+right)/2;
+    hw=Math.abs(left-right)/2+0.25+ROAD_FADE_PAD;   // 覆盖外沿 + 横向渐隐余量
+  }else{
+    // 单条线：路面从该线往自车中心一侧铺开，限宽 ROAD_SINGLE_HW。
+    // 线这一侧同样外扩 0.25+ROAD_FADE_PAD（与多线一致），否则路面边缘正好压在线上，
+    // 横向渐隐会越过车道线侵入内侧。外扩后渐隐停在线外，铺开宽度不变。
+    const edge=laneC0[ids[0]];
+    const out=0.25+ROAD_FADE_PAD;
+    hw=ROAD_SINGLE_HW+ROAD_FADE_PAD;
+    if(edge>=0) c=edge+out-hw;   // 线在左侧 → 左缘外扩，路面向右（0 侧）铺
+    else        c=edge-out+hw;   // 线在右侧 → 右缘外扩，路面向左（0 侧）铺
+  }
+  R.hw=hw;
+  // 渐隐保持固定物理宽度：纹理 edge 比例 = 渐隐米数 / 路面总宽(2*hw)。
+  // 这样 3 条/4 条线的过渡带一样宽、深浅一致，不会因路面变宽而被拉淡。
+  roadFade.setEdge(ROAD_EDGE_FADE_M/(2*hw));
+  updateLane('road',c,true,lg,maxLen);
 }
 
 
@@ -1541,6 +1682,30 @@ function visibleObjCount(){
 window.__SR={
   VERSION:'sr-live/1.0',
   SCHEMA:SR.SCHEMA,
+  /** 路面渐隐诊断：当前半宽、纹理比例、固定物理宽度（m） */
+  roadFadeInfo:function(){
+    const R=laneMesh['road'];
+    const hw=R?R.hw:0;
+    return {hw:hw,edge:ROAD_EDGE_FADE_M/(2*hw),fadeMeters:ROAD_EDGE_FADE_M};
+  },
+  /** 相机/拖动诊断：视角、up、旋转开关、左键映射、相机位置 */
+  /** 车道线横向位置自检：返回每条线第一行顶点的 x（左/右顶点中点），单位 m。
+   *  用于验证「两线切四线时新增线是否第一帧就落在正确位置」。 */
+  laneX:function(){
+    const out={};
+    for(const id of SR.LANE_IDS){
+      const L=laneMesh[id];
+      if(!L||!L.mesh.visible){ out[id]=null; continue; }
+      const p=L.geo.attributes.position;
+      out[id]=+(((p.getX(0)+p.getX(1))/2)).toFixed(3);
+    }
+    return out;
+  },
+  camInfo:function(){
+    return {view:viewMode,up:camera.up.toArray(),rot:controls.enableRotate,
+      left:controls.mouseButtons.LEFT,pos:camera.position.toArray().map(x=>+x.toFixed(2)),
+      tgt:controls.target.toArray().map(x=>+x.toFixed(2))};
+  },
   ingest:function(f){return ingest(f,false);},
   /** 车道高阶系数增益：'auto'=仪表值直接用（超限才压缩）；数字=固定倍率；0=直线带 */
   setLaneGain:function(g){
@@ -1576,6 +1741,7 @@ window.__SR={
     return {fade:+p.fade.toFixed(3),tgt:p.fadeTarget,mats:p.mats?p.mats.length:0,
             vis:p.g.visible,op:m?+m.opacity.toFixed(3):-1,
             base:m?m.userData.baseOp:-1,alphaHash:m?!!m.alphaHash:false,
+            side:m?m.side:-1,depthWrite:m?m.depthWrite:null,
             applied:p.applied,curFade:+curFade.toFixed(3)};
   },
   /** 目标车渐隐调试：手动推进一帧渐变（headless / 后台标签页 rAF 被节流时用） */
@@ -1620,17 +1786,18 @@ function mockFrame(){
   objs.push({slot:9,x:45000+2200*Math.sin(t*0.12+2.4),y:-3600+200*Math.sin(t*0.09),angle:0,type:4,color:0});
   // 10：更远处大巴，62m
   objs.push({slot:10,x:62000+1800*Math.sin(t*0.10+0.4),y:1200,angle:0,type:3,color:0});
-  // 11：右前方两轮/三轮目标轮换——自行车(type5) → 摩托(6) → 三轮车(7) → 行人(1)
-  // 默认第 0 秒就是自行车，打开页面立即能看到
+  // 11：右前方两轮/三轮目标轮换——摩托(6) → 三轮车(7) → 行人(1) → 摩托(5)
+  // 注意：type 5（原自行车槽位）现在也用摩托白模，所以两段摩托之间隔开，
+  // 免得连着 11 s 造型不变、看着像卡住。
   const phase=(t%18);
   if(phase<7){
     objs.push({slot:11,x:13000+700*Math.sin(t*0.25),y:-3600,angle:0,type:5,color:0});
   }else if(phase<11){
-    objs.push({slot:11,x:15500+600*Math.sin(t*0.22),y:-3700,angle:0,type:6,color:0});
-  }else if(phase<15){
     objs.push({slot:11,x:14000+650*Math.sin(t*0.20),y:-3500,angle:0,type:7,color:0});
-  }else{
+  }else if(phase<15){
     objs.push({slot:11,x:16000+(phase-15)*800,y:-4200,angle:0,type:1,color:0});
+  }else{
+    objs.push({slot:11,x:15500+600*Math.sin(t*0.22),y:-3700,angle:0,type:6,color:0});
   }
 
   // 车道线：四条线共用高阶系数（LO），c0 各自独立（mm）；左正（y 轴朝左）
@@ -1678,41 +1845,78 @@ function setMock(on){
 /* ============================================================
    7. 视角 / 环境
    ============================================================ */
-const bShow=document.getElementById('btnShow'),bDrive=document.getElementById('btnDrive');
+const bShow=document.getElementById('btnShow'),bDrive=document.getElementById('btnDrive'),bTop=document.getElementById('btnTop');
 function setView(v){
   viewMode=v;
   userMoved=false;                      // 显式点视角按钮 = 恢复自动构图
   lsSet('view',v);
-  const show=v==='show';
-  bShow.classList.toggle('on',show);bDrive.classList.toggle('on',!show);
-  const a=Math.max(0.2,innerWidth/innerHeight);
-  if(show){
-    camera.position.set(-13,12,-11);controls.target.set(0,0,24);
-  }else if(a<1.1){
-    // 竖长条（1/3 屏）：同一套俯瞰构图，视野窄所以相机略高、目标略近
-    camera.position.set(0,15,-22);controls.target.set(0,0,6);
+  bShow.classList.toggle('on',v==='show');
+  bDrive.classList.toggle('on',v==='drive');
+  bTop.classList.toggle('on',v==='top');
+  const a=innerWidth/Math.max(1,innerHeight), narrow=a<1.1;
+  // 正上方俯视：不动 camera.up（OrbitControls 构造时按 up 缓存了旋转坐标，
+  // 运行时改 up 会让拖动轴错乱）。改为相机相对 target 留 0.01 m 的微小 z 偏移，
+  // 视线不完全垂直，lookAt 朝向稳定，车头仍朝屏幕上方。
+  // 俯视图下禁用旋转、只保留平移+缩放，拖动即平移地面，符合俯视操作直觉。
+  if(v==='top'){
+    camera.up.set(0,1,0);
+    controls.enableRotate=false;
+    controls.mouseButtons.LEFT=THREE.MOUSE.PAN;   // 俯视图左键拖动 = 平移地面
+    controls.minPolarAngle=0;controls.maxPolarAngle=Math.PI;   // 约束在俯视下放开
+    // 相机抬到 72 m，target 偏车头方向 +16 m，本车落在画面下方。
+    // 相机 z 取 target-0.01（在 -Z 侧）：这样 lookAt 的屏幕上方对应世界 +Z，
+    // 车头朝上；若取 +0.01 则车头朝下、方向反。up 保持 (0,1,0) 以维持拖动正常。
+    // 1/3 屏（窄视口）：相机再抬高、target 再往前推 —— 视口矮而窄，同一高度下
+    // 自车贴着画面下沿只露出一角；抬高 + target 前移后自车落在画面下方约 60% 处。
+    if(narrow){
+      // 80 m 高度 + target z=24：垂直覆盖约 68 m，自车落在画面约 85% 高度，
+      // 车体比 90 m 时再大一档（只影响 1/3 屏，全屏仍是 72 m）。
+      // 相机 z 同步取 target-0.01，保持视线近乎垂直（否则 lookAt 会斜、车头方向偏）。
+      camera.position.set(0,80,23.99);controls.target.set(0,0,24);
+    }else{
+      camera.position.set(0,72,15.99);controls.target.set(0,0,16);
+    }
   }else{
-    // 与原车 SR 一致的「后上方俯瞰」：俯角约 19°、视距约 27 m，
-    // 自车落在画面下方居中且能看到车顶，路面从脚下一直铺到远处的消失点。
-    // 原先是 y=3.6 的近地跟车视角，路面只占很少面积，颜色差异也就看不出来。
-    camera.position.set(0,9.5,-17);controls.target.set(0,0.4,10);
+    camera.up.set(0,1,0);
+    controls.enableRotate=true;
+    controls.mouseButtons.LEFT=THREE.MOUSE.ROTATE;   // 普通视角左键拖动 = 旋转
+    controls.minPolarAngle=0.10;controls.maxPolarAngle=Math.PI/2-0.004;
+    if(v==='show'){
+      // 1/3 屏：按窄视口拉远抬高，否则水平视野只有 36°，整车只能看到车顶一角。
+      if(narrow){
+        // 再近一档：51 m（原来按 62 m 算，自车在 918 宽里只占很小一块）
+        camera.position.set(-14,15,-24);controls.target.set(-1.5,0,24);
+      }else{
+        camera.position.set(-13,12,-11);controls.target.set(0,0,24);
+      }
+    }else{
+      // 后上方跟车视角：相机放低、视线略上仰，露出更多天空。
+      // 相机 y 9.5→7.2、target y 0.4→2.2：俯角变小、地平线下移，天空占比增大；
+      // 自车仍落在画面下方居中，路面从脚下铺到远处消失点。
+      //
+      // 1/3 屏曾经单独走一条「相机更高、目标更近」的竖长条分支（0,15,-22 / 0,0,6），
+      // 结果是拖到副区域后跟车视角跟全屏明显不一样。现在统一用同一套站位：
+      // 视野窄的问题交给 applyCamera() 的 fov 自适应解决，构图保持一致。
+      camera.position.set(0,7.2,-17);controls.target.set(0,2.2,10);
+    }
   }
   applyCamera();
   if(controls&&controls.update)controls.update();
 }
-bShow.onclick=()=>setView('show');bDrive.onclick=()=>setView('drive');
+bShow.onclick=()=>setView('show');bDrive.onclick=()=>setView('drive');bTop.onclick=()=>setView('top');
 
 // 窗口尺寸自控：车机桌面的应用列表浮层（appList，图层 41000）会盖住同一区域的
 // 普通应用窗口（21000），系统分屏拖拽时容易只显示 starting window 图标。
 // 这里直接改窗口属性，不依赖系统拖拽。
+// 注：原来的「窗口：1/3 屏」按钮已删除 —— 系统三分屏适配通了（见 SrActivity），
+// 手动缩窗反而会绕开系统的区域分配，现在是多余入口。
 (function(){
-  const w13=document.getElementById('btnWin13'), wf=document.getElementById('btnWinFull');
+  const wf=document.getElementById('btnWinFull');
   const call=(mode)=>{
     let ok=false;
     try{ if(window.SRScreen&&window.SRScreen.setWindowFraction){ window.SRScreen.setWindowFraction(mode); ok=true; } }catch(e){}
     if(window.console) console.log('[sr] window -> '+mode+(ok?'':' (无原生桥)'));
   };
-  if(w13) w13.onclick=()=>call('third');
   if(wf) wf.onclick=()=>call('full');
 })();
 
@@ -1723,9 +1927,6 @@ function setEnv(mode){
   lsSet('env',mode);
   document.body.classList.toggle('day',mode==='soft');
   bSoft.classList.toggle('on',mode==='soft');bNight.classList.toggle('on',mode==='night');
-  contactMeshes.forEach(m=>{m.material.opacity=(mode==='soft'?m.userData.soft:m.userData.night);});
-  srShadowMat.opacity=(mode==='soft'?0.42:0.62);
-  const sh=srFadeMats.find(x=>x.m===srShadowMat);if(sh)sh.o=srShadowMat.opacity;
   if(mode==='soft'){
     scene.background=skyTex;
     scene.fog=FOG_ON?new THREE.FogExp2(0xdde3e9,0.0062):null;
@@ -1743,16 +1944,31 @@ function setEnv(mode){
   }
 }
 bSoft.onclick=()=>setEnv('soft');bNight.onclick=()=>setEnv('night');
-setEnv(lsGet('env')==='night'?'night':'soft');
+// 初值：优先读原生桥（车机当前日夜），没有原生桥（浏览器预览）才退回 localStorage。
+// 同步读是为了首帧就用对主题，避免"先白天再闪成夜间"。
+let sysNight=null;
+try{ if(window.SRScreen&&window.SRScreen.getNightMode) sysNight=window.SRScreen.getNightMode(); }catch(e){}
+setEnv((sysNight==='night')?'night':(sysNight==='day')?'soft':(lsGet('env')==='night'?'night':'soft'));
+// 运行中跟随车机切换日夜：原生在 onConfigurationChanged(uiMode) 和 onPageFinished 里调进来。
+// 手动点「环境」按钮仍可临时覆盖，下一次系统切换会再接管。
+window.__SRTheme=function(mode){
+  const want=(mode==='night')?'night':'soft';
+  if(want===envMode) return;
+  setEnv(want);
+  if(window.console) console.log('[sr] theme -> '+mode);
+};
 const Q=new URLSearchParams(location.search);
 // 状态总览页用：mode=day|night 显式指定，避免同一个浏览器里 localStorage 互相串味
 if(Q.get('mode')==='night')setEnv('night');
 else if(Q.get('mode')==='day')setEnv('soft');
 else if(Q.has('night'))setEnv('night');
 setView('drive');                       // 初始化站位（窄屏会自动切竖屏构图）
-if(Q.get('view')==='show')setView('show');
-else if(Q.get('view')==='drive')setView('drive');
-else if(Q.get('view')===null&&lsGet('view')==='show')setView('show');
+const qv=Q.get('view');
+if(qv==='show'||qv==='drive'||qv==='top')setView(qv);
+else if(qv===null){
+  const saved=lsGet('view');
+  if(saved==='show'||saved==='top')setView(saved);
+}
 // 冻结目标车透明度（0~1），用于状态总览里同时看到淡入淡出的各个中间态
 if(Q.has('fade')){
   const v=parseFloat(Q.get('fade'));
@@ -1823,7 +2039,9 @@ function updateHud(){
   const hzTxt=hzVal>0?hzVal.toFixed(2)+' Hz':'—';
   const dotCls=(!lastFrameAt||f<=0)?'off':(f<1?'fade':'on');
   const stateShort=(!lastFrameAt)?'无帧':(f<=0?'无帧（已隐藏）':(f<1?'渐隐':'保活'));
-  const liveN=Object.keys(laneMesh).filter(k=>laneMesh[k].mesh.visible).length;
+  // 注意排除 'road'：路面 mesh 也挂在 laneMesh 里复用同一套更新路径，
+  // 直接统计会把路面算成第 5 条线，数据栏就会出现「5/4 线」。
+  const liveN=Object.keys(laneMesh).filter(k=>k!=='road'&&laneMesh[k].mesh.visible).length;
 
   // 数据源按钮文案跟着真实状态走。
   // 以前这个按钮写死"数据：等实车（7000）"，切到实车后只加高亮不改字，
@@ -1837,7 +2055,7 @@ function updateHud(){
 
   srBody.innerHTML=
     '<span class="dot '+dotCls+'"></span>'+(mockOn?'模拟':'实车')+' · '+stateShort+
-      '　'+(lastFrame?frameCount:0)+' 帧　'+hzTxt+'　'+visibleObjCount()+'/5 车　'+liveN+'/4 线<br>'+
+      '　'+(lastFrame?frameCount:0)+' 帧　'+hzTxt+'　'+visibleObjCount()+'/'+SR.OBJ_SLOTS.length+' 车　'+liveN+'/4 线<br>'+
     '<span class="k">LO</span> '+laneInfoText()+
     '<span class="more"><br><br>'+
       '<b>SR 数据层 · SRFrame/v1</b><br>'+
@@ -1846,7 +2064,7 @@ function updateHud(){
       '<span class="k">累计帧</span> '+(lastFrame?frameCount:0)+
         '　<span class="k">帧龄</span> '+(age<0?'—':age+' ms')+
         '　<span class="k">fade</span> '+f.toFixed(2)+'<br>'+
-      '<span class="k">目标</span> '+visibleObjCount()+' / 5 槽　'+
+      '<span class="k">目标</span> '+visibleObjCount()+' / '+SR.OBJ_SLOTS.length+' 槽　'+
         '<span class="k">车道线</span> '+liveN+' / 4<br>'+
       '<span class="k">车速</span> '+(lastFrame&&lastFrame.ego?lastFrame.ego.speed_kmh+' km/h':'—')+
         '　<span class="k">限速</span> '+(lastFrame&&lastFrame.speed?lastFrame.speed+' km/h':'—')+'<br>'+
@@ -1910,10 +2128,16 @@ function relayout(why){
   // 随后才变成 1600x1200 的分屏尺寸。窄屏站位在宽屏下相机会被推远一倍，
   // 整个场景缩成一小块 —— 这种情况与「用户手调过的视角」不是一回事。
   const a=innerWidth/Math.max(1,innerHeight);
-  const aspectJump=Math.abs(a-lastAspect)>0.3;
+  const first=lastAspect===0;
+  const aspectJump=!first && Math.abs(a-lastAspect)>0.3;
   lastAspect=a;
   applyCamera();
-  if(!userMoved||aspectJump) setView(viewMode);
+  // 只在「首次构图」或「宽高比剧变（进出 1/3 屏）」时重设站位，其余一律尊重用户手调。
+  //
+  // 原来这里是 if(!userMoved||aspectJump)：只要 userMoved 还是 false（用户还没拖过，
+  // 或者刚被 setView 清成 false），任何一次 resize / 800ms 轮询都会把相机拉回默认站位。
+  // 表现就是「拖一下松手就弹回去、像拖不动」—— 这是拖动失效的直接原因。
+  if(first||aspectJump) setView(viewMode);
   renderer.setPixelRatio(pickPixelRatio());
   renderer.setSize(innerWidth,innerHeight);
   if(window.console) console.log('[sr] relayout '+why+' '+innerWidth+'x'+innerHeight
@@ -2057,7 +2281,7 @@ relayout('init');
 })();
 
 if(Q.get('gain')!==null) window.__SR.setLaneGain(Q.get('gain')==='auto'?'auto':Q.get('gain'));
-// 状态总览页用：只显示单一车型（1=行人 2=轿车 3=大巴 4=货车 5=自行车 6=摩托 7=三轮车）
+// 状态总览页用：只显示单一车型（1=行人 2=轿车 3=大巴 4=货车 5=摩托(原自行车槽位) 6=摩托 7=三轮车）
 if(Q.has('type')){
   const only=+Q.get('type');
   if(isFinite(only)&&only>=1){
@@ -2101,6 +2325,126 @@ setInterval(()=>{ if(window.console) console.log('[sr] beat '+innerWidth+'x'+inn
    断流恢复演示（?demo=fade）—— 自动循环：有数据 → 断流淡出 → 恢复渐入
    用来直观检查「数据恢复时车道线会不会从旧线分出一条」。
    ============================================================ */
+/* ?shot=obj：近距目标车钉在半透明，用于截图核验渐隐穿模（调试入口） */
+if(Q.get('shot')==='obj'){
+  (function(){
+    setMock(false);
+    const v=Math.max(0.05,Math.min(0.95,parseFloat(Q.get('fade'))||0.45));
+    const dist=Math.max(3000,Math.min(30000,parseFloat(Q.get('dist'))||12000));
+    // ?lines=l,r 可指定本帧放哪几条线（验证不同线数下路面渲染）；默认四条。
+    // ?k1=&k2=&k3= 注入曲率系数（调试闪烁用），0 = 直线。
+    const C0={ll:5250,l:1750,r:-1750,rr:-5250};
+    const ids=(Q.get('lines')||'ll,l,r,rr').split(',').map(s=>s.trim()).filter(s=>C0[s]!==undefined);
+    const k1=parseFloat(Q.get('k1'))||0, k2=parseFloat(Q.get('k2'))||0, k3=parseFloat(Q.get('k3'))||0;
+    const push=()=>window.__SR.ingest({schema:'SRFrame/v1',src:'shot',valid:true,
+      ego:{speed_kmh:0,yaw_deg:0},
+      lane:{lines:ids.map(id=>({id:id,status:1,lineType:1,len:75,coeff:[C0[id],k1,k2,k3]}))},
+      order:[0,0,0],
+      objects:Q.has('nocar')?[]:[{slot:7,x:dist,y:0,angle:0,type:+(Q.get('type')||2)}],
+      cones:[],speed:0});
+    if(!Q.has('nocar'))setTimeout(()=>{push();window.__SR.objFade(7,v);},200);
+    setInterval(()=>{push();window.__SR.objFade(7,v);},500);
+  })();
+}
+
+/* ?demo=lane：3 条车道线 → 识别到第 4 条 → 循环。
+   起始 ll/l/r（左侧 3 条，缺最右 rr），中途补入 rr 看新增线的显示效果。 */
+if(Q.get('demo')==='lane'){
+  (function(){
+    setMock(false);
+    const d=document.createElement('div');
+    d.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:99999;'
+      +'background:#0b1018f2;border:1px solid #33465c;border-radius:10px;padding:10px 18px;'
+      +'color:#cbd8e6;font:14px/1.7 system-ui,"Microsoft YaHei",sans-serif;text-align:center;min-width:420px';
+    document.body.appendChild(d);
+    // ?from=2：2 条（l/r）→ 4 条，用来复现「最外侧两条从中间两条位置展开」的问题。
+    // 默认 3 条：ll/l/r；4 条时补 rr。coeff=[c0,c1,c2,c3]，c1 为曲率项。
+    const FROM=+(Q.get('from')||3);
+    const mk=(n)=>{
+      const base=(FROM===2)
+        ? [{id:'l', status:1,lineType:1,len:75,coeff:[1750,0,0,0]},
+           {id:'r', status:1,lineType:1,len:75,coeff:[-1750,0,0,0]}]
+        : [{id:'ll',status:1,lineType:1,len:75,coeff:[5250,0,0,0]},
+           {id:'l', status:1,lineType:1,len:75,coeff:[1750,0,0,0]},
+           {id:'r', status:1,lineType:1,len:75,coeff:[-1750,0,0,0]}];
+      const lines=base.slice();
+      if(n===4){
+        if(FROM===2){
+          lines.unshift({id:'ll',status:1,lineType:1,len:75,coeff:[5250,0,0,0]});
+          lines.push({id:'rr',status:1,lineType:1,len:75,coeff:[-5250,0,0,0]});
+        }else{
+          lines.push({id:'rr',status:1,lineType:1,len:75,coeff:[-5250,0,0,0]});
+        }
+      }
+      return {schema:'SRFrame/v1',src:'demo-lane',valid:true,
+        ego:{speed_kmh:60,yaw_deg:0},
+        lane:{lines:lines},
+        order:[0.015,0.001,0],
+        objects:[],cones:[],speed:60};
+    };
+    // 3 条 2.5s → 4 条 3s → 循环
+    const T3=2500,T4=3000,CYCLE=T3+T4;
+    let t0=performance.now(),phase=-1;
+    setInterval(function(){
+      const t=(performance.now()-t0)%CYCLE;
+      const four=t>=T3;
+      window.__SR.ingest(mk(four?4:3));
+      if(phase!==(four?4:3)){
+        phase=four?4:3;
+        d.innerHTML='<b style="color:'+(four?'#6fe3a4':'#ffb454')+'">'
+          +(four?'识别到 4 条（ll / l / r / rr）'
+                 :(FROM===2?'只有 2 条（l / r）':'只有 3 条（ll / l / r）'))+'</b><br>'
+          +'<span style="color:#7b8fa6;font-size:12px">'
+          +(FROM===2?'2 条 2.5s → 4 条出现 3s → 循环；新增的 ll/rr 应直接落在最外侧，不应从 l/r 位置展开'
+                    :'3 条 2.5s → 第 4 条出现 3s → 循环；观察新增的最右车道线如何显示')
+          +'</span>';
+      }
+    },40);
+  })();
+}
+
+/* ?demo=all：1→2→3→4 条线递进 + 车道识别宽度变化，做在一起。
+   每个阶段内所有线的 c0 按公共宽度因子平滑缩放（模拟仪表识别宽度波动），
+   路面宽度由最左/最右线自动算出，所以会跟着一起变。 */
+if(Q.get('demo')==='all'){
+  (function(){
+    setMock(false);
+    const d=document.createElement('div');
+    d.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:99999;'
+      +'background:#0b1018f2;border:1px solid #33465c;border-radius:10px;padding:10px 18px;'
+      +'color:#cbd8e6;font:14px/1.7 system-ui,"Microsoft YaHei",sans-serif;text-align:center;min-width:460px';
+    document.body.appendChild(d);
+    // 每阶段的线 id 组合；基准 c0（mm）
+    const STAGES=[['l'],['l','r'],['ll','l','r'],['ll','l','r','rr']];
+    const C0={ll:5250,l:1750,r:-1750,rr:-5250};
+    const T=3200,CYCLE=T*STAGES.length;
+    let t0=performance.now(),lastKey='';
+    setInterval(function(){
+      const t=(performance.now()-t0)%CYCLE;
+      const stage=Math.min(STAGES.length-1,Math.floor(t/T));
+      const ids=STAGES[stage];
+      // 宽度因子：0.85~1.15 之间平滑往复，周期略短于单阶段
+      const wf=1+0.15*Math.sin((t/T)*Math.PI*2);
+      const lines=ids.map(id=>({id:id,status:1,lineType:1,len:75,
+        coeff:[Math.round(C0[id]*wf),0,0,0]}));
+      window.__SR.ingest({schema:'SRFrame/v1',src:'demo-all',valid:true,
+        ego:{speed_kmh:58,yaw_deg:0},
+        lane:{lines:lines},order:[0.012,0.0009,0],
+        objects:[],cones:[],speed:58});
+      const laneW=(Math.abs(C0.l-C0.r)*wf/1000).toFixed(2);
+      const key=stage+'_'+laneW;
+      if(key!==lastKey){
+        lastKey=key;
+        const num=ids.length;
+        d.innerHTML='<b style="color:'+(num===4?'#6fe3a4':'#ffb454')+'">'
+          +num+' 条车道线：'+ids.join(' / ')+'</b>　识别车道宽 <b>'+laneW+' m</b><br>'
+          +'<span style="color:#7b8fa6;font-size:12px">'
+          +'1→2→3→4 条每阶段 '+(T/1000)+'s；宽度在 0.85~1.15 倍平滑变化，路面宽度跟着最外两条线走</span>';
+      }
+    },40);
+  })();
+}
+
 if(Q.get('demo')==='fade'){
   (function(){
     setMock(false);
@@ -2120,7 +2464,7 @@ if(Q.get('demo')==='fade'){
       order:[0.02,0.0012,0],
       objects:[{slot:7,x:22000,y:-1200,angle:0,type:2}],
       cones:[],speed:64});
-    // 周期：有数据 2.5s → 断流 3.2s（够 FADE_MS=2.2s 走完）→ 恢复 2.5s
+    // 周期：有数据 2.5s → 断流 3.2s（够淡出 250ms 走完）→ 恢复 2.5s
     const T_ON=2500,T_OFF=3200,SPLIT=T_ON+T_OFF,CYCLE=SPLIT+2500;
     let t0=performance.now(),phase=-1;
     setInterval(function(){
@@ -2135,11 +2479,63 @@ if(Q.get('demo')==='fade'){
           +'　车道线/路面：<b>'+(on?'显示':'隐藏')+'</b>（硬切）'
           +'　目标车 <b>'+(oi?oi.fade.toFixed(2):'-')+'</b><br>'
           +'<span style="color:#7b8fa6;font-size:12px">'
-          +'有数据 2.5s → 断流 3.2s → 恢复 2.5s；目标车淡出 150ms / 淡入 50ms，阴影同步</span>';
+          +'有数据 2.5s → 断流 3.2s → 恢复 2.5s；目标车淡出 250ms / 淡入 100ms，阴影同步</span>';
       }
     },40);
   })();
 }
+
+/* ---- 首次启动的用户协议 ---- */
+/* 同意后写 localStorage（key 带版本号，将来协议改版可以让它重新弹）。
+   遮罩盖在最上层，显示期间页面所有拖拽/点击都被挡住，必须先处理协议。
+   ?eula=1 强制显示，方便预览与截图。 */
+(function(){
+  const mask=document.getElementById('eulaMask');
+  if(!mask) return;
+  const KEY='eula_v1';
+  const chk=document.getElementById('eulaChk');
+  const ok=document.getElementById('eulaOk');
+  const exit=document.getElementById('eulaExit');
+  if(!chk||!ok||!exit) return;
+  let agreed=false;
+  try{ agreed=localStorage.getItem(KEY)==='1'; }catch(e){}
+  if(agreed&&!Q.has('eula')){ mask.remove(); return; }
+  document.body.classList.add('eula-on');
+  const sync=()=>{ ok.disabled=!chk.checked; };
+  chk.addEventListener('change',sync); sync();
+  ok.addEventListener('click',()=>{
+    if(!chk.checked) return;
+    try{ localStorage.setItem(KEY,'1'); }catch(e){}
+    mask.classList.add('hide');
+    document.body.classList.remove('eula-on');
+    setTimeout(()=>{ if(mask.parentNode) mask.parentNode.removeChild(mask); },260);
+    if(window.console) console.log('[sr] eula accepted');
+  });
+  exit.addEventListener('click',()=>{
+    // 车机上有原生桥 → 直接关掉应用；浏览器预览里没有，就提示一下
+    try{ if(window.SRScreen&&window.SRScreen.exitApp){ window.SRScreen.exitApp(); return; } }catch(e){}
+    exit.textContent='预览模式无法退出';
+    setTimeout(()=>{ exit.textContent='退出'; },1600);
+  });
+})();
 </script>
+<!-- 首次启动的用户协议：内容与样式对齐官方同款提示，同意后写入 localStorage 不再弹出 -->
+<div id="eulaMask">
+  <div id="eulaBox">
+    <h2>用户协议</h2>
+    <p class="lead">欢迎使用 车机SR。首次使用前请仔细阅读并理解以下条款：</p>
+    <ol>
+      <li>本软件免费开源（<a href="https://github.com/LjIanXi/p7-sr-viewer" target="_blank" rel="noreferrer">github.com/LjIanXi/p7-sr-viewer</a>），仅供学习研究，禁止倒卖。</li>
+      <li>本程序为免费程序，如您花钱购买，请立即联系卖家退款。</li>
+      <li>本项目仅作为个人学习研究，与小鹏汽车无任何关系，非官方应用。</li>
+      <li>程序可能存在不可预知的问题，由此造成的后果，由使用者自行承担。</li>
+    </ol>
+    <label class="chk"><input type="checkbox" id="eulaChk">我已完整阅读并同意上述协议</label>
+    <div class="btns">
+      <button id="eulaExit">退出</button>
+      <button id="eulaOk" disabled>同意</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>

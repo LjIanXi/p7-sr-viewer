@@ -51,14 +51,15 @@
           视口更新由 onConfigurationChanged 手动 measure/layout 负责，另有「尺寸对不上就
           recreate」的自愈兜底（见 MainActivity）。
 
-          不设 launchMode=singleTask（保持默认 standard）：实测改成 singleTask 后，
-          拖进 1/3 副区域只会显示 starting window 的图标 —— 复用的旧实例不重新走
-          「进入该区域」的流程，桌面的应用列表浮层（appList，图层 41000）也就不会让位。
-          v1.4.4（standard）时同一操作画面是能出来的。
+          launchMode=singleTask（文档 1.1 要求）：系统拖拽分屏时复用同一 task，
+          才会把它当作可分配区域的任务。v1.4.5 时期 singleTask 出现 starting window
+          图标，真凶是同时存在的 FLAG_LAYOUT_NO_LIMITS 与反射钉 areaId（v1.4.6 已移除），
+          本版单独恢复 singleTask 做实测。
         -->
         <activity
-            android:name=".MainActivity"
+            android:name=".SrActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:resizeableActivity="true"
             android:configChanges="fontScale|layoutDirection|density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard|touchscreen|locale|mnc|mcc"
             android:theme="@android:style/Theme.NoTitleBar">

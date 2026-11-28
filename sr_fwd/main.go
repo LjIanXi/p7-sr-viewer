@@ -6,7 +6,7 @@
 //   - 之后只处理 PropertiesChanged，拿到的是 map[string]Variant，不用解文本
 //   - 关键属性一变就组一帧推给车机，20~30 fps 量级
 //
-// 输出格式与 srparse.awk 完全一致（24 行 key=value），车机端不用改。
+// 输出格式与 srparse.awk 完全一致（29 行 key=value），车机端不用改。
 // 只读仪表 D-Bus，不写任何文件、不碰 fb1，可与现有 p7assist 并存。
 package main
 
@@ -19,6 +19,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,7 +33,10 @@ const (
 	busPath  = "/com/xiaopeng/DomainController/Cluster"
 	busIface = "com.xiaopeng.DomainController.Cluster"
 
-	frameLines = 24
+	// 对象槽位数：V7..V(6+objSlots) 共 objSlots 行。
+	// 帧总行数 = 4（T/G/S/SP）+ objSlots + 4（LS/LL/LP/LO）+ 5（C1..C5）+ 6（S1..S6）
+	objSlots   = 20
+	frameLines = 4 + objSlots + 4 + 5 + 6
 )
 
 var (
@@ -164,17 +168,41 @@ func connectBus() (*dbus.Conn, error) {
 }
 
 // loadAll 拉一次全量属性做初值。
+// 顺手把仪表实际提供的 host-vehicle-N-sd-info 槽位号打到日志，便于确认
+// 「对象上限到底能开到几台」——避免前端白加没有数据源的槽位。
 func loadAll(c *dbus.Conn, s *snap) error {
 	obj := c.Object(busDest, dbus.ObjectPath(busPath))
 	var props map[string]dbus.Variant
 	if err := obj.Call("org.freedesktop.DBus.Properties.GetAll", 0, busIface).Store(&props); err != nil {
 		return err
 	}
+	veh := make(map[int]bool, 16)
 	for k, v := range props {
 		s.set(k, v)
+		nk := normKey(k)
+		if !strings.HasPrefix(nk, "host-vehicle-") {
+			continue
+		}
+		rest := strings.TrimPrefix(nk, "host-vehicle-")
+		if !strings.HasSuffix(rest, "-sd-info") {
+			continue
+		}
+		numStr := strings.TrimSuffix(rest, "-sd-info")
+		if n, err := strconv.Atoi(numStr); err == nil {
+			veh[n] = true
+		}
 	}
+	ids := make([]int, 0, len(veh))
+	for n := range veh {
+		ids = append(ids, n)
+	}
+	sort.Ints(ids)
+	lastSlotReport = fmt.Sprintf("props total=%d, host-vehicle-sd-info slots=%v", len(props), ids)
 	return nil
 }
+
+// lastSlotReport 保存 loadAll 探测到的槽位清单，由 run 打日志。
+var lastSlotReport string
 
 // valStr 把 Variant 转成 srparse.awk 里那种文本形式。
 func valStr(v dbus.Variant) string {
@@ -431,21 +459,21 @@ func uptime() string {
 	return f[0]
 }
 
-// build 组一帧 24 行
+// build 组一帧 29 行（V7..V16 共 10 个对象）
 func (s *snap) build() string {
 	var b strings.Builder
-	b.Grow(800)
+	b.Grow(1000)
 	g := func(k, v string) { b.WriteString(k); b.WriteByte('='); b.WriteString(v); b.WriteByte('\n') }
 
 	g("T", uptime())
 	g("G", s.field("host-vcu-current-gearlev"))
 	g("S", s.field("host-vcu-raw-car-speed"))
 	g("SP", s.field("host-espeed-limit"))
-	g("V7", s.slot(1))
-	g("V8", s.slot(2))
-	g("V9", s.slot(3))
-	g("V10", s.slot(4))
-	g("V11", s.slot(5))
+	// 对象槽位：V7..V26 对应 host-vehicle-1..20（20 个，覆盖仪表可能的全部槽位）。
+	// 仪表实发最多 6 个，多余的槽位属性不存在 → slot() 返回哨兵 → 前端不渲染。
+	for i := 1; i <= objSlots; i++ {
+		g("V"+strconv.Itoa(i+6), s.slot(i))
+	}
 	g("LS", s.field("host-elane-status-l")+","+s.field("host-elane-status-r")+","+
 		s.field("host-elane-status-ll")+","+s.field("host-elane-status-rr"))
 	g("LL", s.field("host-elane-line-l")+","+s.field("host-elane-line-r")+","+
@@ -512,6 +540,9 @@ func run(s *snap, lg *log.Logger) error {
 	}
 	s.mu.RUnlock()
 	lg.Printf("elane keys(%d): %v", len(ek), ek)
+	if lastSlotReport != "" {
+		lg.Printf("%s", lastSlotReport)
+	}
 	lg.Printf("connected peer=%s LS=%s LL=%s LP=%s LO=%s",
 		*peerAddr,
 		s.field("host-elane-status-l"), s.field("host-elane-line-l"),
@@ -593,6 +624,13 @@ func main() {
 	var out *os.File
 	if *logPath != "" {
 		os.MkdirAll(filepath.Dir(*logPath), 0755)
+		// 单文件上限 2 MB：srboot.sh 每次开机都会删日志，但车机长期不重启时
+		// 「车机不可达 → 每秒重试」仍会持续追加（约 5 MB/天），这里兜一层。
+		if fi, err := os.Stat(*logPath); err == nil && fi.Size() > 2<<20 {
+			if err := os.Truncate(*logPath, 0); err == nil {
+				log.Printf("log truncated at %d bytes", fi.Size())
+			}
+		}
 		if f, err := os.OpenFile(*logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644); err == nil {
 			out = f
 			defer f.Close()
@@ -606,9 +644,21 @@ func main() {
 	s := newSnap()
 	lg.Printf("srfwd start peer=%s gap=%s keepalive=%s", *peerAddr, *minGap, *keepAlive)
 
+	// 失败重试日志限流：同样的错误 60 s 内只记一行。
+	// 车机没起/网络断时 run() 会每秒返回一次错误，不限流就是 5 MB/天的日志增长。
+	var lastErr string
+	var lastErrAt time.Time
 	for {
-		if err := run(s, lg); err != nil {
-			lg.Printf("run: %v", err)
+		err := run(s, lg)
+		if err != nil {
+			msg := "run: " + err.Error()
+			now := time.Now()
+			if msg != lastErr || now.Sub(lastErrAt) >= time.Minute {
+				lg.Printf("%s", msg)
+				lastErr, lastErrAt = msg, now
+			}
+		} else {
+			lastErr = ""
 		}
 		time.Sleep(time.Second)
 	}
