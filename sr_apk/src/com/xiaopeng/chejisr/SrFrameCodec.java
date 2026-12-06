@@ -44,7 +44,7 @@ public final class SrFrameCodec {
     public static String toJson(List<String> lines, long tsRecvMs) {
         if (lines == null || lines.size() < FRAME_LINES_MIN) return null;
 
-        double speed = 0, limit = 0;
+        double speed = 0, limit = 0, gear = 0;
         double[] ls = new double[4];
         double[] lp = new double[4];
         double[] ll = new double[4];
@@ -65,6 +65,8 @@ public final class SrFrameCodec {
             switch (k) {
                 case "S":   speed = num(val, 0); break;
                 case "SP":  limit = num(val, 0); break;
+                // 档位：1=D 2=N 3=R 4=P（文档 §3.5），前端据此切 P 展示视角 / 跟车视角
+                case "G":   gear = num(val, 0); break;
                 case "LS":  split4(val, ls); break;
                 case "LP":  split4(val, lp); break;
                 case "LL":  split4(val, ll); break;
@@ -102,11 +104,11 @@ public final class SrFrameCodec {
 
         return String.format(Locale.US,
                 "{\"schema\":\"%s\",\"ts_recv_ms\":%d,\"valid\":true,\"src\":\"meter\","
-                        + "\"ego\":{\"speed_kmh\":%.1f,\"yaw_deg\":0},"
+                        + "\"ego\":{\"speed_kmh\":%.1f,\"yaw_deg\":0,\"gear\":%d},"
                         + "\"lane\":{\"lines\":[%s],\"points\":null},"
                         + "\"order\":[%.5f,%.5f,%.5f],\"objects\":[%s],\"cones\":[],"
                         + "\"traffic\":{},\"speed\":%.1f,\"errors\":[]}",
-                SCHEMA, tsRecvMs, speed, lanes, lo[0], lo[1], lo[2], objs, limit);
+                SCHEMA, tsRecvMs, speed, (int) gear, lanes, lo[0], lo[1], lo[2], objs, limit);
     }
 
     /** 解析 "a,b,c" 到 3 元数组；缺失位保持 0。 */

@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.util.Log;
 
 /**
@@ -40,6 +41,14 @@ public final class SrReceiverService extends Service {
 
     /** 最近一帧/最近状态：Activity 重建后立刻能补上，不用干等下一个 0.25 s 周期 */
     private static volatile String latestFrame;
+    /**
+     * 最后一帧到达的时刻。
+     * 必须用 SystemClock.elapsedRealtime()（开机以来毫秒数），**不能用墙钟**：
+     * 车机的 RTC 会跳（休眠唤醒后 NTP 一校正就跳几分钟甚至回到 1970），
+     * 用 System.currentTimeMillis() 的话 frameAgeMs() 会算出负数或几万秒，
+     * 于是"到底有没有在推帧"永远判断错，自动拉起/巡检跟着一起失效。
+     */
+    private static volatile long lastFrameAt;
     private static volatile String latestStatus;
 
     /** 幂等拉起：Activity 和 BootReceiver 都可以调 */
@@ -67,6 +76,29 @@ public final class SrReceiverService extends Service {
         }
     }
 
+    /** 距最后一帧到达的毫秒数；从未收到过返回 Long.MAX_VALUE */
+    public static long frameAgeMs() {
+        long t = lastFrameAt;
+        return t == 0 ? Long.MAX_VALUE : SystemClock.elapsedRealtime() - t;
+    }
+
+    /**
+     * 等仪表数据到达（车机收到帧即视为链路正常），最多等 ms 毫秒。
+     * 部署流程 / 开机拉起 / 立即拉起共用这一判定，不再各自定义「成功」。
+     */
+    public static boolean waitForFrames(long ms) {
+        long t0 = System.currentTimeMillis();
+        while (System.currentTimeMillis() - t0 < ms) {
+            if (frameAgeMs() < 6000) return true;
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                return false;
+            }
+        }
+        return false;
+    }
+
     public static boolean running() {
         SrReceiverService s = inst;
         return s != null && s.rx != null;
@@ -87,6 +119,7 @@ public final class SrReceiverService extends Service {
                 @Override
                 public void onFrame(String json) {
                     latestFrame = json;
+                    lastFrameAt = SystemClock.elapsedRealtime();
                     SrTcpReceiver.Sink s = listener;
                     if (s != null) s.onFrame(json);
                 }
@@ -101,6 +134,25 @@ public final class SrReceiverService extends Service {
             thread = new Thread(rx, "sr-tcp-rx");
             thread.start();
             Log.i(TAG, "接收端已启动");
+
+            /* 后台自愈：链路断了就自己去拉仪表端。
+               只靠"打开 App 时拉起"不够 —— 车机上没人会主动点图标，
+               开机广播又可能几天不来一次（车机大多是休眠唤醒）。
+               每 60 s 看一眼帧龄，超过 60 s 没帧才试一次拉起（autoKick 内部还有防抖 + 有帧就跳过）。
+               间隔不放太短：30510 对频繁连接也敏感，没必要为了几十秒的恢复速度去挤它。 */
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    while (inst != null) {
+                        try { Thread.sleep(60000); } catch (InterruptedException e) { return; }
+                        long age = frameAgeMs();
+                        if (age > 60000) {
+                            String why = age == Long.MAX_VALUE ? "从未收到帧" : (age / 1000) + "s 没帧";
+                            SrAutoStart.autoKick(SrReceiverService.this, why);
+                        }
+                    }
+                }
+            }, "sr-selfheal").start();
         }
     }
 

@@ -52,6 +52,7 @@ sr_preview/models/*
 !sr_preview/models/tricycle.glb
 !sr_preview/models/pedestrian.glb
 !sr_preview/models/cone.glb
+!sr_preview/models/xpeng_p7.glb
 
 # ===== 参考素材（非本工程依赖）=====
 #
@@ -64,6 +65,18 @@ matrix_assets/
 *.log
 *.tmp
 _check.mjs
+# 临时调试截图/中间产物（_ 前缀）
+_*.png
+_*.dex
+_*.apk
+_*.html
+_*.py
+sr_preview/_cp*/
+# 含车机真实 IP 的现场工具，不进公开仓库
+tools_ic/
+# 备份目录
+sr_apk/.bak_oldadb/
 .DS_Store
 Thumbs.db
 desktop.ini
+sr_preview/p7model/

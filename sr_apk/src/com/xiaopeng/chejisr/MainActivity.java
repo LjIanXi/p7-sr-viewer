@@ -190,6 +190,15 @@ public class MainActivity extends Activity {
         // 接收端由常驻 Service 持有（切后台/开机都在听 7000），Activity 只订阅。
         // 之前是 Activity 自己开 socket，一退出就没人监听，仪表连 7000 会被拒。
         SrReceiverService.ensureStarted(this);
+        // 车机侧数据源（都不经过仪表端）：歌词走 MediaSession，盲区走 adb/CarProperty
+        LyricSource.startPolling(this);
+        BsdSource.start(this);
+        LccSource.start(this);   // LCC 状态：CarProperty 没权限，走 adb dumpsys
+        NavSource.start(this);   // 导航：adb shell 读车机 logcat，2 s 轮询
+        // 车机多数是休眠唤醒，BOOT_COMPLETED 可能几天才来一次，只靠开机广播的话
+        // 上车时仪表端往往没被拉起。放到 onResume 里做（首次启动也会走一遍），
+        // 判据是"有没有在推帧"，不是"距上次尝试多久"（见 SrAutoStart.autoKick）。
+        kickAutoStart(3000);
         SrReceiverService.setListener(new SrTcpReceiver.Sink() {
             @Override
             public void onFrame(final String json) {
@@ -237,6 +246,29 @@ public class MainActivity extends Activity {
     private void injectFrame(String json) {
         if (web == null || json == null) return;
         web.evaluateJavascript("window.__SR&&window.__SR.ingest(" + json + ")", null);
+    }
+
+    /**
+     * 延迟一小会儿后检查一次仪表端是否在推帧，没在推就下发拉起命令。
+     * 延迟是为了让页面/服务先起来（立即拉会在开机时和 30510 抢时间）。
+     */
+    private void kickAutoStart(final long delayMs) {
+        if (!SrAutoStart.enabled(this)) return;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try { Thread.sleep(delayMs); } catch (InterruptedException ignored) { return; }
+                SrAutoStart.autoKick(MainActivity.this, "app");
+            }
+        }, "sr-autostart-app").start();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // 每次回到前台都看一眼：链路断了（比如仪表端被驻车休眠停掉）能自己恢复，
+        // 不需要用户去设置页点「立即拉起」。
+        kickAutoStart(2500);
     }
 
     private void injectStatus(String json) {
@@ -424,6 +456,85 @@ public class MainActivity extends Activity {
                 @Override
                 public void run() {
                     finish();
+                }
+            });
+        }
+
+        /** 当前歌词（车机 MediaSession，不经仪表端） */
+        @android.webkit.JavascriptInterface
+        public String getLyric() {
+            try {
+                return LyricSource.json();
+            } catch (Throwable t) {
+                return "{\"ok\":false,\"cur\":\"\"}";
+            }
+        }
+
+        /** 当前盲区状态（左/右，1=有车） */
+        @android.webkit.JavascriptInterface
+        public String getBsd() {
+            try {
+                return BsdSource.json();
+            } catch (Throwable t) {
+                return "{\"l\":-1,\"r\":-1,\"ok\":false,\"src\":\"err\"}";
+            }
+        }
+
+        /** adb 通道当前状态（给设置页显示） */
+        @android.webkit.JavascriptInterface
+        public String adbState() {
+            return AdbShell.state();
+        }
+
+        /** 主动申请 adb 授权：车机会弹「允许 USB 调试」，用户点允许即可（只弹这一次） */
+        @android.webkit.JavascriptInterface
+        public void requestAdbAuth() {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    AdbShell.requestAuth(MainActivity.this, 120000);
+                }
+            }, "sr-adb-auth").start();
+        }
+
+        /**
+         * 用 adb 直接授予通知使用权。
+         *
+         * 这台车机没有「通知使用权」设置页（Intent 跳不过去），只能走 shell：
+         *   cmd notification allow_listener <pkg>/<listener>
+         * 需要先有 adb 授权（会弹「允许 USB 调试」）。执行成功后
+         * LyricListenerService 会被系统绑定，LyricSource.json() 里 granted 变 true。
+         */
+        @android.webkit.JavascriptInterface
+        public void grantNotificationAccess() {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String comp = getPackageName() + "/" + LyricListenerService.class.getName();
+                    // 没有连接时先走一次带等待的授权（车机弹窗点「允许」）
+                    if (!AdbShell.connected()) AdbShell.requestAuth(MainActivity.this, 120000);
+                    String out = AdbShell.exec(MainActivity.this,
+                            "cmd notification allow_listener " + comp, 8000);
+                    Log.i("sr-web", "grant notif comp=" + comp + " out=" + (out == null ? "null" : out.trim()));
+                }
+            }, "sr-notif-grant").start();
+        }
+
+        /** 跳到系统「通知使用权」页，用于开启歌词取数权限 */
+        @android.webkit.JavascriptInterface
+        public void openNotificationSettings() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        startActivity(new Intent(
+                                "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                    } catch (Throwable t) {
+                        try {
+                            startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));
+                        } catch (Throwable ignored) {
+                        }
+                    }
                 }
             });
         }

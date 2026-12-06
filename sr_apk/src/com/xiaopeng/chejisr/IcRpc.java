@@ -24,7 +24,24 @@ import java.util.Arrays;
  */
 public final class IcRpc {
     public static final int PORT = 30510;
-    private static final int CMD_MAX = 2400;
+    /**
+     * 30510 单条命令长度上限。
+     *
+     * 固件对长度非常敏感：实测 25 字符（`sh /data/sr/srboot.sh &`）稳定，
+     * 350 字符的 for/proc 循环会被截断或直接不执行，**更糟的是会把通道堵住** ——
+     * 截断后的半条命令卡在那里，后续连接要么超时、要么拿到空 body。
+     * 所以上限收到 240（留出 "mkdir -p /data/sr" 这类短命令的余量），
+     * 超过就当场抛错，绝不把长命令塞进去。长活一律写成仪表上的脚本，发短命令调用。
+     */
+    private static final int CMD_MAX = 240;
+
+    /**
+     * 30510 是单会话的管理通道，固件不保证并发：两条命令同时打进去，
+     * 常见结果是其中一条超时、甚至两条都堵住（表现为「连得上但不回显」）。
+     * 这里用全局锁把「一次一条」串起来 —— 自动拉起（后台自愈线程）、
+     * 用户点「立即拉起」、部署流程可能同时触发，必须串行。
+     */
+    private static final Object CH_LOCK = new Object();
 
     private final String icIp;
 
@@ -59,13 +76,41 @@ public final class IcRpc {
     }
 
     public String exec(String cmd) throws IOException {
-        return execVia(icIp, PORT, cmd);
+        return execVia(icIp, PORT, cmd, false);
+    }
+
+    /**
+     * 发射后不管：给「没有 stdout」的命令用（`sh xxx.sh &`、`sed -i`、`mount`）。
+     *
+     * 30510 的回包内容就是命令 stdout。实测 `echo` 有回显、
+     * `sh -c 'echo ...; ls ...'` 也有回显，只有 `sh srboot.sh &` 这类后台命令
+     * 回「合法帧头 + 空 body」—— 命令其实执行了，只是没东西可回。
+     * 以前一律抛异常，导致「拉起失败」「停进程失败」等一堆误报。
+     * 探活 probe() 仍走 exec() 的严格判定，保证「通道真的能回显」才叫可用。
+     */
+    public String execFireAndForget(String cmd) throws IOException {
+        return execVia(icIp, PORT, cmd, true);
     }
 
     public static String execVia(String host, int port, String cmd) throws IOException {
+        return execVia(host, port, cmd, false);
+    }
+
+    private static String execVia(String host, int port, String cmd, boolean allowEmpty)
+            throws IOException {
         if (cmd == null || cmd.length() > CMD_MAX) {
-            throw new IOException("command_bounds");
+            throw new IOException("命令过长（" + (cmd == null ? 0 : cmd.length())
+                    + " 字符 > 30510 上限 " + CMD_MAX + "）：长命令会截断并堵住通道，"
+                    + "请改写成仪表上的脚本再发短命令调用");
         }
+        // 串行：同一时刻只允许一条命令在 30510 上跑（见 CH_LOCK 注释）
+        synchronized (CH_LOCK) {
+            return execLocked(host, port, cmd, allowEmpty);
+        }
+    }
+
+    private static String execLocked(String host, int port, String cmd, boolean allowEmpty)
+            throws IOException {
         ByteArrayOutputStream inner = new ByteArrayOutputStream();
         inner.write(8);
         varint(inner, 1L + 2121334784L);         // 0x7E710001
@@ -84,7 +129,9 @@ public final class IcRpc {
                 socket = new Socket();
             }
             socket.connect(new InetSocketAddress(host, port), 4000);
-            socket.setSoTimeout(15000);
+            // 12 s：够 remount rw→sed→ro 这种最长的兜底命令（实测 3~5 s），
+            // 又不至于让「通道卡住」时把调用方堵太久。
+            socket.setSoTimeout(12000);
 
             DataOutputStream out = new DataOutputStream(socket.getOutputStream());
             out.writeShort(257);
@@ -113,7 +160,9 @@ public final class IcRpc {
                 byte[] resp = new byte[len - 8];
                 in.readFully(resp);
                 String text = decodeOutput(resp);
-                if (text.isEmpty()) throw new IOException("空响应(帧头合法 len=" + len + ")");
+                if (text.isEmpty() && !allowEmpty) {
+                    throw new IOException("空响应(帧头合法 len=" + len + ")");
+                }
                 return text;
             }
             throw new IOException("management_response rc=" + b3 + " type=" + b2);

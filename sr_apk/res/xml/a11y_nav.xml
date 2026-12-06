@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  读导航引导卡片用的无障碍配置。
+  关键点：
+  1) packageNames 只留导航 App —— 车机上其他应用的事件一条都不收，开销最小化。
+  2) flagReportViewIds 必须开，否则 getViewIdResourceName() 返回 null，
+     就没法按 tv_navi_info_turn_distance 这些 id 定位节点。
+  3) flagIncludeNotImportantViews：引导卡片的部分子 View 被标记为 not important，
+     不加这个 flag 会漏掉。
+  4) 只收内容变化/文本变化类事件，不关心窗口切换细节。
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowContentChanged|typeViewTextChanged|typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews|flagRetrieveInteractiveWindows"
+    android:notificationTimeout="80"
+    android:canRetrieveWindowContent="true"
+    android:packageNames="com.xiaopeng.montecarlo"
+    android:description="@string/a11y_desc" />

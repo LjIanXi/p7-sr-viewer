@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">车机SR</string>
+    <string name="a11y_desc">读取导航引导信息（转向、距离、路名），用于仪表 SR 显示</string>
 </resources>

@@ -20,5 +20,7 @@ public final class BootReceiver extends BroadcastReceiver {
         }
         Log.i("SrBoot", "开机自启，拉起接收服务");
         SrReceiverService.ensureStarted(ctx);
+        // 仪表端不再装任何自启：由车机开机后通过 30510 执行 /data/sr/srboot.sh
+        SrAutoStart.schedule(ctx);
     }
 }

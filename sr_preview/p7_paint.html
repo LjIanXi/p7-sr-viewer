@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#151a20;overflow:hidden}</style></head>
+<body>
+<script type="importmap">
+{"imports":{"three":"./vendor/package/build/three.module.js","three/addons/":"./vendor/package/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const q=new URLSearchParams(location.search);
+const SHOW_TIRE = q.get('tire')!=='0';
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(1); renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=0.95;
+document.body.appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x151a20);
+scene.add(new THREE.HemisphereLight(0xdfeaff,0x2a3038,1.6));
+const key=new THREE.DirectionalLight(0xffffff,2.6); key.position.set(5,9,6); scene.add(key);
+const fill=new THREE.DirectionalLight(0x9fc4ff,1.0); fill.position.set(-7,5,-8); scene.add(fill);
+const rim=new THREE.DirectionalLight(0xffffff,0.9); rim.position.set(0,4,-10); scene.add(rim);
+// 低位补光：轮拱内部很暗，不加灯轮毂永远是黑的
+const low=new THREE.DirectionalLight(0xffffff,1.6); low.position.set(3,0.6,7); scene.add(low);
+const low2=new THREE.DirectionalLight(0xdfe8ff,1.0); low2.position.set(-4,0.5,-6); scene.add(low2);
+scene.add(new THREE.AmbientLight(0x8899aa,0.55));
+
+const camera=new THREE.PerspectiveCamera(32,innerWidth/innerHeight,0.1,200);
+const grid=new THREE.GridHelper(14,28,0x3a4655,0x252d38); scene.add(grid);
+
+// 轮位（模型世界坐标，与车身包围盒同一套）：
+//   车身 X=4.86 车长 / Y=2.27 车高 / Z=2.15 车宽
+//   轮毂几何 0.48x0.48x0.33 → 厚度在 Z ⇒ **轮轴沿 Z（车宽方向）**
+// 实测轮拱（扫车身顶点得到）：后拱 x -1.77~-1.04 中心 -1.40，前拱 1.25~1.88 中心 1.56，
+// 拱顶高度 0.59，车身半宽 0.94。地面在 y=0。
+// 原模型的"轮子"只有轮毂(直径0.48)，轮拱是按它挖的，所以轮胎直径不能超过拱高：
+// 取 0.60（半径 0.30），轮心 y=0.30 → 底部贴 y=0，顶部 0.60 略高于拱顶 0.59，正好填满。
+const WHEEL = { xF: 1.56, xR: -1.40, z: 0.80, y: 0.32, r: 0.32, w: 0.245 };   // w 按实车 245mm 胎宽
+
+new GLTFLoader().load('./p7model/scene.gltf', g=>{
+  const root=g.scene;
+  root.updateMatrixWorld(true);
+
+  // 收集轮子部件（它们在导出时全部叠在原点），并从原位置拿走
+  const parts = {};   // name -> {geo, mat}
+  const toRemove=[];
+  root.traverse(o=>{
+    if(!o.isMesh) return;
+    const mn=o.material&&o.material.name||'';
+    if(/MAT_Tire_Hub|MAT_Tire_Disk|MAT_Tire_Brake/.test(mn)){
+      parts[mn]=parts[mn]||[];
+      parts[mn].push({geo:o.geometry, mat:o.material});
+      toRemove.push(o);
+    }
+  });
+  toRemove.forEach(o=>o.parent&&o.parent.remove(o));
+
+  // 找一组轮子（轮毂+刹车盘+卡钳）作为模板
+  const pick=k=> (parts[k]&&parts[k][0]) || null;
+  const hub  = pick('MAT_Tire_Hub') || pick('MAT_Tire_Hub.001');
+  const disk = pick('MAT_Tire_Disk');
+  const brake= pick('MAT_Tire_Brake.002') || pick('MAT_Tire_Brake.003');
+  // 几何原点不在中心的话，clone 出来会偏到一边，先统一把包围盒中心挪到原点
+  [hub,disk,brake].forEach(t=>{
+    if(!t) return;
+    t.geo.computeBoundingBox();
+    const c=t.geo.boundingBox.getCenter(new THREE.Vector3());
+    t.geo.translate(-c.x,-c.y,-c.z);
+  });
+
+  // ===== 车漆：按材质名分色，并关掉顶点色 =====
+  // （模型自带 COLOR_0 顶点色，不关的话青/紫/绿会盖住材质颜色）
+  const PAINT = { body:0xc3c8cd, black:0x1b1d20, glass:0x14181d, hub:0x8f989f, tire:0x121417 };
+  root.traverse(o=>{
+    if(!o.isMesh||!o.material) return;
+    const mn=o.material.name||'';
+    let col=null, rough=0.5, metal=0.0;
+    if(/Base/.test(mn)){ col=PAINT.body; rough=0.32; metal=0.45; }
+    else if(/Black/.test(mn)){ col=PAINT.black; rough=0.45; metal=0.2; }
+    else if(/Glass/.test(mn)){ col=PAINT.glass; rough=0.1; metal=0.3; }
+    else if(/Tire_Hub/.test(mn)){ col=PAINT.hub; rough=0.22; metal=0.95; }
+    else if(/Tire_/.test(mn)){ col=PAINT.tire; rough=0.9; metal=0.0; }
+    else if(/Lights/.test(mn)){ col=0xffffff; rough=0.2; metal=0.0; }
+    else if(/Details/.test(mn)){ col=0x2a2e33; rough=0.55; metal=0.15; }
+    if(col===null) return;
+    o.material=new THREE.MeshStandardMaterial({
+      color:col, roughness:rough, metalness:metal,
+      vertexColors:false, side:o.material.side
+    });
+  });
+
+  // ===== 轮子：用**原模型的轮毂几何**，只把朝向调 180° =====
+  // 原轮毂(0.48 直径)本身是对的，问题只是轮辐面朝内 → 转 180° 就朝外。
+  // 轮胎用开口圆筒，否则实心胎体会把轮毂整个挡住。
+  const tireMat=new THREE.MeshStandardMaterial({color:0x14161a, roughness:0.95, metalness:0.0, side:THREE.DoubleSide});
+  const hubMat =new THREE.MeshStandardMaterial({color:0xc2cad0, roughness:0.3, metalness:0.35});
+  const brakeMat=new THREE.MeshStandardMaterial({color:0x3a3f44, roughness:0.6, metalness:0.3});
+
+  const mount = root;
+  for(const [px,pz] of [[WHEEL.xF,WHEEL.z],[WHEEL.xF,-WHEEL.z],[WHEEL.xR,WHEEL.z],[WHEEL.xR,-WHEEL.z]]){
+    const grp=new THREE.Group();
+    // 轮胎（开口，露出里面）
+    // 实心圆柱（有端盖）：之前用 openEnded 只看得到一圈胎壁，像没装轮胎。
+    // 轮毂厚 0.33 > 胎宽 0.22，两侧会自然露出轮辐面。
+    const tire=new THREE.Mesh(new THREE.CylinderGeometry(WHEEL.r, WHEEL.r, WHEEL.w, 48, 1, false), tireMat);
+    tire.rotation.x=Math.PI/2;
+    grp.add(tire);
+    // 原模型轮毂 + 刹车盘
+    if(hub){
+      const hm=new THREE.Mesh(hub.geo, hubMat);
+      hm.scale.z = 0.48;                       // 原厚 0.33 → 0.16，否则轮子看着又厚又鼓
+      hm.position.z = WHEEL.w/2 + 0.005;       // 推到胎面之外，否则被胎体包住看不见
+      grp.add(hm);
+    }
+    if(disk){ const dm=new THREE.Mesh(disk.geo, brakeMat); dm.position.z=-0.02; grp.add(dm); }
+    grp.position.set(px, WHEEL.y, pz);
+    // 每个轮子调转 180°，轮辐面朝车身外侧
+    grp.rotation.y = 0;   // 用户确认：不转时轮辐朝外
+    mount.add(grp);
+  }
+
+  // 摆正：外层 Group 做旋转+落地（Sketchfab 根节点自带变换，直接改 root 会被吃掉）
+  const holder=new THREE.Group();
+  holder.add(root);
+  holder.rotation.y=-Math.PI/2;      // 车头 +X → +Z
+  holder.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(holder);
+  const c=box.getCenter(new THREE.Vector3());
+  holder.position.y -= box.min.y;
+  holder.position.x -= c.x;
+  holder.position.z -= c.z;
+  scene.add(holder);
+
+  const sz=box.getSize(new THREE.Vector3());
+  camera.position.set(5.4, 1.5, 5.0);
+  camera.lookAt(0, 0.5, 0);
+
+  document.title = 'OK worldSize='+[sz.x,sz.y,sz.z].map(v=>v.toFixed(2)).join('x')
+    + ' scale='+root.scale.x.toFixed(3)
+    + ' hub='+(hub?1:0)+' disk='+(disk?1:0)+' brake='+(brake?1:0);
+}, undefined, e=>{ document.title='ERR '+e; });
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+(function loop(){ requestAnimationFrame(loop); renderer.render(scene,camera); })();
+</script>
+</body></html>

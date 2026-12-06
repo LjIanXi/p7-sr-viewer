@@ -23,9 +23,9 @@
   body.day #hud h1{color:#16202c;text-shadow:0 1px 2px #ffffffaa}
   body.day #hud .sub{color:#3a4a5c}
   body.day #hud{background:linear-gradient(#ffffff99,transparent)}
-  #ctrls{position:absolute;right:calc(20px*var(--u));bottom:calc(18px*var(--u));display:flex;flex-direction:column;gap:calc(7px*var(--u));z-index:70}
-  #ctrls button{background:#0e141c;color:#cfe0f0;border:1px solid #26384a;border-radius:calc(7px*var(--u));
-    padding:calc(8px*var(--u)) calc(12px*var(--u));font-size:calc(12px*var(--u));cursor:pointer;min-width:calc(136px*var(--u))}
+  #ctrls{position:absolute;right:calc(20px*var(--u));bottom:calc(18px*var(--u));display:flex;flex-direction:column;gap:calc(8px*var(--u));z-index:70}
+  #ctrls button{background:#0e141c;color:#cfe0f0;border:1px solid #26384a;border-radius:calc(8px*var(--u));
+    padding:calc(11px*var(--u)) calc(15px*var(--u));font-size:calc(14px*var(--u));cursor:pointer;min-width:calc(158px*var(--u));font-weight:500}
   #ctrls button:hover{background:#16222f;border-color:#8fa8c0}
   #ctrls button.on{background:#1b2b38;border-color:#9fb6cc;color:#fff}
   /* SR 状态面板（左下） */
@@ -33,9 +33,9 @@
      面板会把左侧那条线整段压掉，看起来像"线条被路面盖住"。
      左上角只是天空/远处地面，不压车道线。 */
   #panel{position:absolute;left:calc(20px*var(--u));top:calc(var(--safe-top) + 62px*var(--u));bottom:auto;background:#080c12e6;border:1px solid #1c2836;
-    padding:calc(11px*var(--u)) calc(14px*var(--u));border-radius:calc(9px*var(--u));
-    font-size:calc(12px*var(--u));line-height:1.7;font-family:ui-monospace,Consolas,monospace;color:#a9c8e6;
-    min-width:calc(322px*var(--u));pointer-events:none;z-index:60}
+    padding:calc(12px*var(--u)) calc(15px*var(--u));border-radius:calc(9px*var(--u));
+    font-size:calc(13px*var(--u));line-height:1.7;font-family:ui-monospace,Consolas,monospace;color:#a9c8e6;
+    min-width:calc(344px*var(--u));pointer-events:none;z-index:60}
   #panel b{color:#fff;font-weight:600}
   #panel .k{color:#7b8fa6}
   #panel .on{color:#6fe3a4}
@@ -68,16 +68,16 @@
 
   /* 右上小工具栏 */
   #tools{position:absolute;top:var(--safe-top);right:calc(14px*var(--u));z-index:80;display:flex;gap:calc(6px*var(--u))}
-  #tools button{width:calc(30px*var(--u));height:calc(30px*var(--u));border-radius:50%;
-    background:#0e141cd0;border:1px solid #26384a;color:#cfe0f0;font-size:calc(14px*var(--u));
+  #tools button{width:calc(40px*var(--u));height:calc(40px*var(--u));border-radius:50%;
+    background:#0e141cd0;border:1px solid #26384a;color:#cfe0f0;font-size:calc(18px*var(--u));
     line-height:1;cursor:pointer;padding:0}
   #tools button:hover{background:#16222f;border-color:#8fa8c0}
   body.day #tools button{background:#eef3f8d0;border-color:#c4d1de;color:#2b3a4a}
 
   /* 三分屏（1/3 宽）档位：比 narrow 再收一档，防止字号/间距溢出 */
   /* 按钮热区用固定 CSS px：缩到 18px 后车机上很难点中 */
-  body.split-13 #tools button{width:44px;height:44px;font-size:19px}
-  body.split-13 #panel{font-size:calc(10.5px*var(--u));line-height:1.55}
+  body.split-13 #tools button{width:52px;height:52px;font-size:23px}
+  body.split-13 #panel{font-size:13px;line-height:1.6}
 
   /* 控制按钮列可折叠：1/3 屏默认收起，画面保持干净 */
   body.hidectrl #ctrls{display:none}
@@ -93,60 +93,74 @@
   /* 窄屏把状态面板挪到左上角：左下角正好是最外侧车道线穿过画面的位置，
      322 px 宽的面板会把左侧那条线整段压掉，看着像"线条被路面盖住"。
      左上角只压远处地面，不挡车道线。 */
-  body.narrow #panel{left:calc(12px*var(--u));right:auto;
-    top:calc(var(--safe-top) + 30px*var(--u));bottom:auto;
-    min-width:0;max-width:calc(300px*var(--u));padding:calc(6px*var(--u)) calc(9px*var(--u));
-    font-size:calc(10.5px*var(--u));line-height:1.5;background:#080c12e6;color:#c2d7ea}
+  /* 数据栏用固定 px 不乘 --u：1/3 屏下 u≈0.85，10.5px×0.85 只剩 9px，根本看不清。
+     这里直接给 13px，面板宽度也略放宽，多行数据仍只占左上角天空区域，不压车道线。 */
+  body.narrow #panel{left:12px;right:auto;
+    top:calc(var(--safe-top) + 30px);bottom:auto;
+    min-width:0;max-width:340px;padding:9px 12px;
+    font-size:13px;line-height:1.6;background:#080c12e6;color:#c2d7ea}
   // 1/3 屏按钮不再乘 --u：窄屏 u 会被抬到 0.85，12px 字乘完只剩 10px，
   // 车机上又小又难点。这里直接给固定的可点尺寸，布局靠列宽容纳。
   body.narrow #ctrls{right:12px;bottom:14px;gap:7px}
-  body.narrow #ctrls button{min-width:140px;padding:10px 14px;font-size:14px}
+  body.narrow #ctrls button{min-width:162px;padding:12px 16px;font-size:15px}
   body.narrow #perf{width:calc(268px*var(--u));max-width:calc(268px*var(--u));
     right:calc(12px*var(--u));top:calc(50px*var(--u));font-size:calc(11px*var(--u))}
 
-  /* ---- 仪表部署设置面板 ---- */
+  /* ---- 仪表部署设置面板（用 --su 独立缩放，不跟场景被压小）---- */
   #dpBtn{display:none}
   body.hasNative #dpBtn{display:block}
-  #dpMask{position:fixed;inset:0;background:#000b;z-index:200;display:none;align-items:center;justify-content:center}
+  /* 面板垂直居中，但必须用 --safe-top 让开状态栏：
+     车机上状态栏会盖住顶部区域，居中面板一高就把「×」顶到状态栏里点不到。
+     上下各留安全边距，并把最大高度扣掉这段，保证整块都在可点区域内。 */
+  #dpMask{position:fixed;inset:0;background:#000b;z-index:200;display:none;align-items:center;justify-content:center;
+    padding-top:calc(var(--safe-top) + 8px);padding-bottom:16px;box-sizing:border-box}
   #dpMask.on{display:flex}
-  #dpBox{width:calc(680px*var(--u));max-width:92vw;max-height:88vh;display:flex;flex-direction:column;
-    background:#0b1219;border:1px solid #2c4058;border-radius:calc(12px*var(--u));
-    box-shadow:0 18px 60px #000c;color:#cfe0f0;font-size:calc(13px*var(--u))}
+  #dpBox{width:calc(680px*var(--su,1.15));max-width:94vw;
+    max-height:calc(100vh - var(--safe-top) - 24px);display:flex;flex-direction:column;
+    background:#0b1219;border:1px solid #2c4058;border-radius:calc(12px*var(--su,1.15));
+    box-shadow:0 18px 60px #000c;color:#cfe0f0;font-size:calc(14px*var(--su,1.15))}
   #dpBox .dh{display:flex;align-items:center;justify-content:space-between;
-    padding:calc(14px*var(--u)) calc(18px*var(--u));border-bottom:1px solid #1e2c3c;
-    font-size:calc(15px*var(--u));color:#fff;font-weight:500}
-  #dpBox .dh span{cursor:pointer;color:#7b8fa6;padding:0 calc(6px*var(--u));font-size:calc(20px*var(--u));line-height:1}
-  #dpBox .db{padding:calc(16px*var(--u)) calc(18px*var(--u));overflow:auto}
-  .drow{display:flex;align-items:center;gap:calc(10px*var(--u));margin-bottom:calc(10px*var(--u))}
-  .drow label{width:calc(96px*var(--u));flex:none;color:#7b8fa6;font-size:calc(12px*var(--u))}
-  .drow input,.drow select{flex:1;background:#0e141c;border:1px solid #26384a;border-radius:calc(6px*var(--u));
-    color:#dfe8f2;padding:calc(7px*var(--u)) calc(9px*var(--u));font-size:calc(13px*var(--u));font-family:ui-monospace,Consolas,monospace}
-  .drow .ro{flex:1;color:#6fe3a4;font-family:ui-monospace,Consolas,monospace;font-size:calc(13px*var(--u))}
-  .drow .mini{flex:none;padding:calc(6px*var(--u)) calc(10px*var(--u));border-radius:calc(6px*var(--u));
-    background:#16222f;border:1px solid #2c4058;color:#cfe0f0;font-size:calc(12px*var(--u));cursor:pointer}
+    padding:calc(14px*var(--su,1.15)) calc(18px*var(--su,1.15));border-bottom:1px solid #1e2c3c;
+    font-size:calc(16px*var(--su,1.15));color:#fff;font-weight:500}
+  #dpBox .dh span{cursor:pointer;color:#7b8fa6;padding:0 calc(6px*var(--su,1.15));font-size:calc(21px*var(--su,1.15));line-height:1}
+  #dpBox .db{padding:calc(16px*var(--su,1.15)) calc(18px*var(--su,1.15));overflow:auto}
+  .drow{display:flex;align-items:center;gap:calc(10px*var(--su,1.15));margin-bottom:calc(10px*var(--su,1.15))}
+  .drow label{width:calc(104px*var(--su,1.15));flex:none;color:#8fa3b6;font-size:calc(13px*var(--su,1.15))}
+  .drow input,.drow select{flex:1;min-width:0;background:#0e141c;border:1px solid #26384a;border-radius:calc(6px*var(--su,1.15));
+    color:#dfe8f2;padding:calc(8px*var(--su,1.15)) calc(10px*var(--su,1.15));font-size:calc(14px*var(--su,1.15));font-family:ui-monospace,Consolas,monospace}
+  .drow .ro{flex:1;min-width:0;color:#6fe3a4;font-family:ui-monospace,Consolas,monospace;font-size:calc(13px*var(--su,1.15))}
+  .drow .mini{flex:none;padding:calc(7px*var(--su,1.15)) calc(11px*var(--su,1.15));border-radius:calc(6px*var(--su,1.15));
+    background:#16222f;border:1px solid #2c4058;color:#cfe0f0;font-size:calc(13px*var(--su,1.15));cursor:pointer}
   .drow .mini:disabled{opacity:.45;cursor:default}
-  #dpStatus{margin:calc(14px*var(--u)) 0 calc(10px*var(--u));padding:calc(9px*var(--u)) calc(11px*var(--u));
-    background:#0e1620;border:1px solid #22344a;border-radius:calc(6px*var(--u));
-    font-size:calc(12px*var(--u));color:#9fb6cc;line-height:1.5}
+  #dpStatus{margin:calc(14px*var(--su,1.15)) 0 calc(10px*var(--su,1.15));padding:calc(10px*var(--su,1.15)) calc(12px*var(--su,1.15));
+    background:#0e1620;border:1px solid #22344a;border-radius:calc(6px*var(--su,1.15));
+    font-size:calc(13px*var(--su,1.15));color:#9fb6cc;line-height:1.5}
   #dpStatus.ok{color:#6fe3a4;border-color:#2c5a44}
   #dpStatus.err{color:#ff8a8a;border-color:#5a2c2c}
-  #dpLog{height:calc(220px*var(--u));overflow:auto;background:#070b10;border:1px solid #1a2634;
-    border-radius:calc(6px*var(--u));padding:calc(9px*var(--u)) calc(11px*var(--u));
-    font-family:ui-monospace,Consolas,monospace;font-size:calc(11.5px*var(--u));line-height:1.65;color:#8fb8d8;white-space:pre-wrap}
-  .dbtns{display:flex;gap:calc(10px*var(--u));padding:calc(14px*var(--u)) calc(18px*var(--u));border-top:1px solid #1e2c3c}
-  .dbtns button{flex:1;padding:calc(10px*var(--u)) calc(12px*var(--u));border-radius:calc(7px*var(--u));
-    background:#16222f;border:1px solid #2c4058;color:#cfe0f0;font-size:calc(13px*var(--u));cursor:pointer}
+  #dpLog{height:calc(230px*var(--su,1.15));overflow:auto;background:#070b10;border:1px solid #1a2634;
+    border-radius:calc(6px*var(--su,1.15));padding:calc(10px*var(--su,1.15)) calc(12px*var(--su,1.15));
+    font-family:ui-monospace,Consolas,monospace;font-size:calc(12.5px*var(--su,1.15));line-height:1.65;color:#8fb8d8;white-space:pre-wrap}
+  .dbtns{display:flex;gap:calc(10px*var(--su,1.15));padding:calc(14px*var(--su,1.15)) calc(18px*var(--su,1.15));border-top:1px solid #1e2c3c}
+  .dbtns button{flex:1;padding:calc(11px*var(--su,1.15)) calc(12px*var(--su,1.15));border-radius:calc(7px*var(--su,1.15));
+    background:#16222f;border:1px solid #2c4058;color:#cfe0f0;font-size:calc(14px*var(--su,1.15));cursor:pointer}
   .dbtns button:disabled{opacity:.45;cursor:default}
   .dbtns button.primary{background:#12402c;border-color:#2c7a52;color:#b6f0cf}
   .dbtns button.danger{background:#3a1c22;border-color:#7a3540;color:#ffc4cc}
 
-  /* ---- 首次启动的用户协议 ---- */
+  
+
+
+/* ---- 首次启动的用户协议 ---- */
   /* 尺寸用固定 px、不乘 --u：这是必须看清并点到的法律条款，1/3 屏下不能被缩 */
-  #eulaMask{position:fixed;inset:0;z-index:9999;background:#000000b8;display:flex;
+  /* top/right/bottom/left 与 inset 并存：老 WebView 不认 inset，只靠 inset 会得到一个
+     0×0 的遮罩（对话框还能看见，但 layering/居中全乱，容易点不中）。 */
+  #eulaMask{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:9999;
+    background:rgba(0,0,0,.68);display:flex;
     align-items:center;justify-content:center;padding:16px;
     opacity:1;transition:opacity .24s ease}
   #eulaMask.hide{opacity:0;pointer-events:none}
-  #eulaBox{width:min(580px,92vw);max-height:92vh;overflow:auto;box-sizing:border-box;
+  #eulaBox{width:min(580px,92vw);max-height:92vh;overflow:auto;-webkit-overflow-scrolling:touch;
+    box-sizing:border-box;
     background:#1b1f24;border:1px solid #2d353f;border-radius:14px;
     padding:26px 28px 22px;box-shadow:0 24px 70px #000c;color:#c9d3de}
   #eulaBox h2{margin:0 0 14px;font-size:21px;font-weight:500;color:#fff;letter-spacing:.5px}
@@ -172,6 +186,234 @@
   body.narrow #eulaBox .lead{font-size:12.5px}
   body.narrow #eulaBox ol{font-size:12px;line-height:1.85}
   body.narrow #eulaBox .btns button{height:44px;font-size:14px}
+
+  /* 设置页头部的小按钮（恢复初始设置） */
+  .miniBtn{font-size:calc(12px*var(--su,1.15));padding:calc(5px*var(--su,1.15)) calc(11px*var(--su,1.15));
+    border-radius:calc(6px*var(--su,1.15));background:#1b2634;border:1px solid #2f4459;
+    color:#9db0c2;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
+  .miniBtn:hover{background:#22303f;color:#cfe0f0}
+  .miniBtn.danger{background:#3a1c22;border-color:#7a3540;color:#ffc4cc}
+
+  /* ---- 设置页（左导航 + 右面板，用 --su 独立缩放，视觉参考车机端 P7仪表助手）---- */
+  .setHead{display:flex;align-items:center;justify-content:space-between;
+    padding:calc(14px*var(--su,1.15)) calc(18px*var(--su,1.15));border-bottom:1px solid #1e2c3c;
+    font-size:calc(16px*var(--su,1.15));color:#fff;font-weight:500}
+  .setHead span{cursor:pointer;color:#7b8fa6;padding:0 calc(6px*var(--su,1.15));font-size:calc(21px*var(--su,1.15));line-height:1}
+  .setBody{display:flex;flex:1;min-height:0}
+  .setNav{width:calc(132px*var(--su,1.15));flex:none;padding:calc(10px*var(--su,1.15)) calc(8px*var(--su,1.15));
+    border-right:1px solid #1e2c3c;display:flex;flex-direction:column;gap:calc(5px*var(--su,1.15))}
+  .navItem{text-align:left;padding:calc(10px*var(--su,1.15)) calc(11px*var(--su,1.15));border-radius:calc(8px*var(--su,1.15));
+    background:transparent;border:1px solid transparent;color:#9db0c2;
+    font-size:calc(14px*var(--su,1.15));cursor:pointer;transition:background .15s}
+  .navItem:hover{background:#121a24}
+  .navItem.on{background:#16222f;border-color:#2c4058;color:#fff}
+  .setPanel{flex:1;min-width:0;overflow:auto;padding:calc(14px*var(--su,1.15)) calc(18px*var(--su,1.15))}
+  .tab{display:none}
+  .tab.on{display:block}
+  /* 分组标题：比正文（14px）大一档并加粗，配一条极细分隔线 + 左侧竖条，
+     滚动时一眼能看出"这里是另一块设置"。原来 12.5px 比正文还小，等于没有分区。 */
+  .grp{margin:calc(16px*var(--su,1.15)) 0 calc(6px*var(--su,1.15));
+    padding-top:calc(11px*var(--su,1.15));
+    font-size:calc(16.5px*var(--su,1.15));font-weight:600;
+    color:#dce9f6;letter-spacing:.5px;line-height:1.3;
+    border-top:1px solid #1f3247}
+  .grp::before{content:'';display:inline-block;width:calc(3px*var(--su,1.15));
+    height:calc(13px*var(--su,1.15));border-radius:calc(2px*var(--su,1.15));
+    background:#3f8fd0;margin-right:calc(9px*var(--su,1.15));vertical-align:calc(-1px*var(--su,1.15))}
+  /* 每个 tab 的第一组不要那条分隔线（顶部会多一条突兀的横线） */
+  .tab > .grp:first-child{margin-top:0;padding-top:0;border-top:none}
+  .row{display:flex;align-items:center;gap:calc(10px*var(--su,1.15));padding:calc(7px*var(--su,1.15)) 0}
+  .row label{flex:none;width:calc(80px*var(--su,1.15));font-size:calc(14px*var(--su,1.15));color:#c2d2e2}
+  .row input[type=range]{flex:1;min-width:0;accent-color:#2f9e6b;height:calc(22px*var(--su,1.15))}
+  /* iOS 风格拨动开关：原生 checkbox 隐藏外观，用自身当轨道、::after 当滑块 */
+  .row input[type=checkbox],.drow input[type=checkbox].ios{
+    -webkit-appearance:none;appearance:none;
+    width:calc(46px*var(--su,1.15));height:calc(27px*var(--su,1.15));
+    border-radius:calc(14px*var(--su,1.15));background:#3a4552;
+    border:1px solid #4a5766;margin-left:auto;flex:none;position:relative;cursor:pointer;
+    transition:background .22s,border-color .22s}
+  .row input[type=checkbox]::after,.drow input[type=checkbox].ios::after{
+    content:'';position:absolute;left:calc(2px*var(--su,1.15));top:calc(2px*var(--su,1.15));
+    width:calc(21px*var(--su,1.15));height:calc(21px*var(--su,1.15));border-radius:50%;
+    background:#fff;box-shadow:0 1px 3px #0006;transition:transform .22s}
+  .row input[type=checkbox]:checked,.drow input[type=checkbox].ios:checked{
+    background:#2f9e6b;border-color:#3fbe85}
+  .row input[type=checkbox]:checked::after,.drow input[type=checkbox].ios:checked::after{
+    transform:translateX(calc(19px*var(--su,1.15)))}
+  .row .val{flex:none;width:calc(52px*var(--su,1.15));text-align:right;font-size:calc(13.5px*var(--su,1.15));
+    color:#8fb8d8;font-variant-numeric:tabular-nums}
+  /* 车身色盘：原生 color input 在车机 WebView 上就是系统取色器，
+     外面套一圈描边让它和滑块视觉统一；不设高度会被撑成默认 30px 以上。 */
+  .row input[type=color]{flex:1;min-width:0;height:calc(26px*var(--su,1.15));padding:0;
+    border:1px solid #2c4058;border-radius:calc(5px*var(--su,1.15));background:#16222f;cursor:pointer}
+  .row input[type=color]::-webkit-color-swatch-wrapper{padding:calc(2px*var(--su,1.15))}
+  .row input[type=color]::-webkit-color-swatch{border:none;border-radius:calc(3px*var(--su,1.15))}
+  /* 常用色点：一排圆点，点一下就把色盘设成这个色 */
+  .swrow{flex:1;display:flex;gap:calc(7px*var(--su,1.15));flex-wrap:wrap}
+  .swrow i{width:calc(22px*var(--su,1.15));height:calc(22px*var(--su,1.15));border-radius:50%;
+    border:1px solid #3f5a73;cursor:pointer;display:block;transition:transform .12s}
+  .swrow i:hover{transform:scale(1.12)}
+  .swrow i.on{outline:2px solid #7fb4e8;outline-offset:1px}
+  .hint{font-size:calc(12.5px*var(--su,1.15));color:#8293a6;padding:calc(3px*var(--su,1.15)) 0 calc(9px*var(--su,1.15));line-height:1.6}
+  .dbtns2{display:flex;gap:calc(10px*var(--su,1.15));margin-top:calc(5px*var(--su,1.15))}
+  .dbtns2 button{flex:1;padding:calc(11px*var(--su,1.15));border-radius:calc(8px*var(--su,1.15));
+    background:#16222f;border:1px solid #2c4058;color:#cfe0f0;
+    font-size:calc(14px*var(--su,1.15));cursor:pointer}
+  .about-t{font-size:calc(16px*var(--su,1.15));color:#fff;margin-bottom:calc(9px*var(--su,1.15))}
+  .about-p{font-size:calc(13.5px*var(--su,1.15));color:#a3b4c6;line-height:1.8;margin-bottom:calc(7px*var(--su,1.15))}
+  .about-p a{color:#7fb4e8;text-decoration:none;word-break:break-all}
+
+  /* ---- 中上方时速：大号数字 + km/h，压在场景上 ----
+     字号用固定 px × 自车缩放 --sf，1/3 屏不受 --u 压缩；位置用 transform 偏移。 */
+  #speedBox{position:absolute;left:50%;top:calc(var(--safe-top) + 10px);
+    transform:translateX(calc(-50% + var(--sx,0px)));display:none;
+    flex-direction:column;align-items:center;pointer-events:none;z-index:62;
+    text-shadow:0 2px 10px #000b,0 0 6px #0009}
+  #speedBox.on{display:flex}
+  #speedBox .sv{font-family:ui-monospace,Consolas,monospace;font-weight:700;
+    font-size:calc(46px*var(--sf,1));line-height:1;color:#fff;letter-spacing:calc(-2px*var(--sf,1));
+    font-variant-numeric:tabular-nums}
+  #speedBox .su{font-size:calc(13px*var(--sf,1));color:#a9c8e6;letter-spacing:calc(1px*var(--sf,1));
+    margin-top:calc(2px*var(--sf,1))}
+  body.day #speedBox .sv{color:#10202e;text-shadow:0 1px 8px #fff}
+  body.day #speedBox .su{color:#3a4b5c;text-shadow:0 1px 4px #fff}
+  /* 1/3 屏默认稍收一档，避免顶到 HUD；可在设置里再调 */
+  body.narrow #speedBox{top:calc(var(--safe-top) + 6px)}
+
+  /* ---- 顶部居中日期 ----
+     直接放在顶部状态栏那一条（不用 --safe-top 让位），和车速互不影响：
+     车速仍在原来的位置，日期不再把它往下压。
+     字号不跟 --u 缩（1/3 屏会小到看不清），单独给一个 --df。 */
+  /* top 是对着车机状态栏量的：截图里状态栏文字（时间/wifi）占物理 y=30~56、中心 43；
+     WebView 的 dpr≈0.9（1 CSS px ≈ 0.9 物理 px），所以中心 43 物理 = 48 CSS，
+     日期行高 16.8、文字中心在 top+8.4 → top≈39。
+     换车机型号要重新量：截一张屏，找状态栏文字的行范围，再按 dpr 换算。 */
+  #dateBox{position:absolute;left:50%;top:39px;
+    transform:translateX(-50%);display:none;align-items:center;gap:calc(5px*var(--df,1));
+    font-size:calc(14px*var(--df,1));line-height:1.2;color:#eef4fb;letter-spacing:.04em;
+    font-family:ui-monospace,Consolas,monospace;
+    text-shadow:0 2px 9px #000c,0 0 5px #0009;
+    pointer-events:none;white-space:nowrap;z-index:72}
+  #dateBox.on{display:flex}
+  body.day #dateBox{color:#1b2a38;text-shadow:0 1px 7px #fff,0 0 4px #fff}
+  /* 日期占一行时车速的下移量由 applyDisp() 算（车速 top 是内联样式，CSS 压不过） */
+  body.narrow #dateBox{top:39px;font-size:calc(13px*var(--df,1))}
+
+  /* ---- 导航引导卡：中上方悬浮，箭头 + 距离 + 路名 + 随后 ----
+     字号独立缩放 --nf，不跟 --u 在窄屏被压小。无引导数据时 .on 移除 → 淡出消失。 */
+  #navGuide{position:absolute;left:50%;top:calc(var(--safe-top) + 4px);
+    transform:translateX(calc(-50% + var(--nx,0px))) translateY(var(--ny,0px));
+    display:flex;align-items:center;gap:calc(10px*var(--nf,1));
+    padding:calc(8px*var(--nf,1)) calc(16px*var(--nf,1));border-radius:calc(12px*var(--nf,1));
+    background:#0b1018e8;border:1px solid #2c4058;box-shadow:0 6px 24px #000a;
+    opacity:0;transition:opacity .5s ease;pointer-events:none;z-index:63}
+  #navGuide.on{opacity:1}
+  #navGuide .arw{font-size:calc(38px*var(--nf,1));line-height:1;color:#fff;font-weight:700}
+  #navGuide .mid{display:flex;flex-direction:column}
+  #navGuide .dist{font-size:calc(26px*var(--nf,1));line-height:1.1;color:#fff;font-weight:700;
+    font-variant-numeric:tabular-nums;white-space:nowrap}
+  #navGuide .dist small{font-size:calc(14px*var(--nf,1));font-weight:400;color:#a9c8e6}
+  #navGuide .road{font-size:calc(13px*var(--nf,1));color:#93a4b6;white-space:nowrap}
+  #navGuide .next{display:flex;flex-direction:column;align-items:center;
+    font-size:calc(12px*var(--nf,1));color:#8fa3b6;line-height:1.3}
+  #navGuide .next b{font-size:calc(20px*var(--nf,1));color:#cfe0f0;font-weight:600}
+  body.day #navGuide{background:#eef3f8e8;border-color:#c4d1de}
+  body.day #navGuide .arw,body.day #navGuide .dist{color:#10202e}
+  body.day #navGuide .dist small,body.day #navGuide .road{color:#3a4b5c}
+  body.day #navGuide .next{color:#4a5b6c}
+  body.day #navGuide .next b{color:#2b3a4a}
+  /* 引导卡在中上方，和时速卡错开：时速开了就往下让 */
+  body.hasSpeed #navGuide{top:calc(var(--safe-top) + 88px)}
+  /* 真机上引导信息改由 3D 平面画在场景里（悬浮在自车前上方、跟随车头朝向），
+     DOM 卡只在浏览器预览（无原生桥）时兜底显示。 */
+  body.hasNative #navGuide{display:none}
+
+  /* ---- 右下角里程卡：距离 · 时间 · 到达时刻 ---- */
+  /* 里程卡：左下角（右下角留给按钮列，且左下本来就空）。字号用 --tf 独立缩放，
+     不跟 --u 在 1/3 屏被压小 —— 15px*0.85 只有 12.75px，实车上根本看不清。 */
+  #navTrip{position:absolute;left:calc(18px*var(--u));bottom:calc(16px*var(--u));
+    padding:calc(11px*var(--tf,1)) calc(16px*var(--tf,1));border-radius:calc(11px*var(--tf,1));
+    background:#0b1018e8;border:1px solid #2c4058;box-shadow:0 6px 22px #0008;
+    font-family:ui-monospace,Consolas,monospace;line-height:1.5;
+    opacity:0;transition:opacity .5s ease;pointer-events:none;z-index:63}
+  #navTrip.on{opacity:1}
+  #navTrip .a{font-size:calc(19px*var(--tf,1));color:#fff;font-weight:600;white-space:nowrap}
+  #navTrip .b{font-size:calc(14px*var(--tf,1));color:#8fa3b6}
+  body.day #navTrip{background:#eef3f8e8;border-color:#c4d1de}
+  body.day #navTrip .a{color:#10202e}
+  body.day #navTrip .b{color:#4a5b6c}
+  /* 1/3 屏：位置收一点，字号靠 --tf 撑住，不再单独压小 */
+  body.narrow #navTrip{left:12px;bottom:12px}
+
+  /* ---- 右上角歌词：直接压在场景上的三行字幕（无背景板）----
+     层次与字号严格照《P7仪表助手》instrument/paint.go 的 paintLyric：
+       歌名 0.67×  +  当前行 1×（原厂 READY 绿，最粗）  +  下一行 0.81×
+     行高 1.21 / 1.24 / 1.18，块间额外 0.38×；当前行最多折 2 行，其余单行省略。
+     白天用深绿（#0E8A4E，浅底上 3.9:1），夜间用 #1DAE65，都是参考里实测过的取值。 */
+  #lyricBox{position:absolute;right:calc(14px*var(--u));top:calc(var(--safe-top) + 56px*var(--u));
+    /* 宽度 = 每行字数 × 当前字号（--lyw 默认 26 字），所以全屏和 1/3 屏每行字数一致；
+       高度完全不限制，句子长了就往下换行。 */
+    width:calc(var(--ly)*var(--lyw,26));max-width:96vw;
+    pointer-events:none;z-index:55;text-align:right;line-height:normal;
+    opacity:0;will-change:transform;
+    --ly:calc(21px*var(--u)*var(--lf,1))}
+  #lyricBox.on{opacity:1;pointer-events:auto}
+  /* 可选背景板（默认关）：只有打开时才给一层深色半透明底 */
+  #lyricBox.bg{padding:calc(9px*var(--u)) calc(14px*var(--u));border-radius:calc(11px*var(--u));
+    background:#080d14c4;border:1px solid #ffffff26;
+    box-shadow:0 calc(4px*var(--u)) calc(18px*var(--u)) #0005}
+  /* 三行歌词 = 上一句 / 当前句 / 下一句（歌名是标题，不算一行）。
+     全部允许自动换行，不用省略号；换句时整块向上滚一格（见 rollLyric）。 */
+  /* 歌词的裁剪窗口：滚动时旧内容向上滑出、新内容从下方进入，
+     超出这个框的部分直接被裁掉 —— 无论滚多高都不可能盖到上面的歌名。 */
+  #lyricBox .ly-view{position:relative;overflow:hidden}
+  #lyricBox .ly-roll{position:relative;will-change:transform,opacity}
+  #lyricBox .ly-title{display:none;font-size:calc(var(--ly)*.92);line-height:1.24;font-weight:600;
+    color:#2c3a45;white-space:normal;word-break:break-word;text-align:right;
+    /* 和歌词块之间留足空档：滚动时上一句会向上漂一点，不能蹭到歌名 */
+    margin:0 0 calc(var(--ly)*.52) 0;text-shadow:0 1px 2px #0000001f}
+  #lyricBox .ly-prev{display:none;font-size:calc(var(--ly)*.81);line-height:1.18;font-weight:400;
+    color:#4a5763;white-space:normal;word-break:break-word;text-align:right;
+    text-shadow:0 1px 2px #0000001f}
+  #lyricBox .ly-cur{display:none;margin:calc(var(--ly)*.30) 0 0;
+    font-size:var(--ly);line-height:1.24;font-weight:700;letter-spacing:.2px;
+    color:#08663a;text-shadow:0 1px 2px #0000002e;
+    /* 不限制行数：多长都整句自动换行，行高只由 line-height 决定 */
+    white-space:normal;word-break:break-word;text-align:right}
+  #lyricBox .ly-next{display:none;margin:calc(var(--ly)*.30) 0 0;
+    font-size:calc(var(--ly)*.81);line-height:1.18;font-weight:500;color:#33414d;
+    white-space:normal;word-break:break-word;text-align:right;
+    text-shadow:0 1px 2px #0000001f}
+  /* 滚动时的旧内容快照：盖在原位置，向上淡出，做出"整块上滚"的观感 */
+  #lyricBox .ly-ghost{position:absolute;left:0;right:0;pointer-events:none;
+    will-change:transform,opacity}
+  #lyricBox.has-title .ly-title{display:block}
+  #lyricBox.has-prev .ly-prev{display:block}
+  #lyricBox.has-cur .ly-cur{display:block}
+  #lyricBox.has-next .ly-next{display:block}
+  /* 三句始终显示：不做让位、不裁行数、不改字号，句子长了就往下换行 */
+  /* 夜间：亮一档的原厂绿 + 副色；绿灯压在深色路面上必须带阴影才不糊 */
+  body:not(.day) #lyricBox .ly-cur{color:#2ecb80;text-shadow:0 1px 3px #000d,0 0 12px #0009}
+  body:not(.day) #lyricBox .ly-prev{color:#9aa7b2;text-shadow:0 1px 3px #000a}
+  body:not(.day) #lyricBox .ly-title,
+  body:not(.day) #lyricBox .ly-next{color:#b9c6d1;text-shadow:0 1px 3px #000b}
+  /* 点歌词后浮出的播放控制：磨砂半透明，居中，尺寸跟 --ly 一起缩放 */
+  #lyricBox .ly-ctrl{display:flex;justify-content:flex-end;align-items:center;gap:calc(var(--ly)*1.15);
+    margin:calc(var(--ly)*.42) 0 0;opacity:0;pointer-events:none;
+    transition:opacity .28s ease;will-change:opacity}
+  #lyricBox.ctrlOn .ly-ctrl{opacity:1;pointer-events:auto}
+  #lyricBox .ly-btn{width:calc(var(--ly)*1.9);height:calc(var(--ly)*1.9);
+    display:flex;align-items:center;justify-content:center;
+    border-radius:calc(var(--ly)*.42);border:1px solid #ffffff40;
+    background:#0b1119a8;backdrop-filter:blur(calc(var(--ly)*.28));
+    -webkit-backdrop-filter:blur(calc(var(--ly)*.28));
+    box-shadow:0 calc(2px*var(--u)) calc(10px*var(--u)) #0004;
+    cursor:pointer;color:#e8f2fb;transition:background .15s,transform .12s}
+  #lyricBox .ly-btn:active{background:#1e6bd0cc;transform:scale(.92)}
+  #lyricBox .ly-btn svg{width:58%;height:58%;fill:currentColor}
+  /* 1/3 屏：让开右上角 44px 圆按钮列；整块字号略放大一档补偿窄窗 */
+  body.narrow #lyricBox{top:calc(var(--safe-top) + 86px*var(--u));
+    --ly:calc(22.5px*var(--u)*var(--lf,1))}
 </style>
 </head>
 <body>
@@ -187,50 +429,197 @@
     <button id="btnUi" title="隐藏界面">◐</button>
   </div>
 
+  <div id="dateBox"><span class="dt">—</span></div>
+  <div id="speedBox"><div class="sv">—</div><div class="su">km/h</div></div>
+  <div id="navGuide">
+    <div class="arw">↱</div>
+    <div class="mid"><div class="dist">— <small>米</small></div><div class="road">—</div></div>
+    <div class="next">随后<b>↰</b></div>
+  </div>
+  <div id="navTrip"><div class="a">—</div><div class="b">—</div></div>
   <div id="panel"><div id="srBody">初始化…</div></div>
   <div id="perf"><div id="perfBody">采集中…</div></div>
 
   <div id="ctrls">
-    <button id="btnSrcMock" class="on">数据：模拟（离线）</button>
-    <button id="btnSrcLive">数据：等实车（7000）</button>
+    <button id="dpBtn">⚙ 设置</button>
     <button id="btnShow">视角：俯视陈列</button>
     <button id="btnDrive" class="on">视角：跟车行驶</button>
     <button id="btnTop">视角：正上方（本车居中）</button>
     <button id="btnSoft" class="on">环境：柔和日光</button>
     <button id="btnNight">环境：夜间</button>
-    <button id="btnWinFull">窗口：全屏</button>
-    <button id="dpBtn">⚙ 仪表部署</button>
   </div>
 
   <div id="dpMask">
     <div id="dpBox">
-      <div class="dh">仪表 SR 部署<span id="dpClose">×</span></div>
-      <div class="db">
-        <div class="drow"><label>车机地址</label><div class="ro" id="dpIp">—</div></div>
-        <div class="drow"><label>仪表 IP</label><input id="dpHost" spellcheck="false"></div>
-        <div class="drow"><label>FTP 端口</label><input id="dpPort" spellcheck="false"></div>
-        <div class="drow"><label>账号</label><input id="dpUser" spellcheck="false"></div>
-        <div class="drow"><label>密码</label><input id="dpPass" type="password" spellcheck="false" placeholder="留空">
+      <div class="setHead">设置<span id="dpClose">×</span></div>
+      <div class="setBody">
+        <div class="setNav">
+          <button class="navItem on" data-tab="disp">显示</button>
+          <button class="navItem" data-tab="deploy">仪表部署</button>
+          <button class="navItem" data-tab="about">关于</button>
         </div>
-        <div class="drow"><label>数据通道</label><select id="dpMode">
-          <option value="0">自动（PASV/PORT、账号逐一试写探测）</option>
-          <option value="1">强制 PASV（仪表助手实测）</option>
-          <option value="2">强制 PORT（P7Show SR 文档实测）</option>
-        </select></div>
-        <div class="drow"><label>数据端口</label><input id="dpRecvPort" spellcheck="false" placeholder="7000">
-        </div>
-        <div class="drow"><label>本地 shell</label><div class="ro" id="dpAdbState">未连接（部署默认走 30510，通常不需要）</div>
-          <button class="mini" id="dpAdbBtn">申请授权</button></div>
-        <div id="dpStatus">状态：未检测</div>
-        <div id="dpLog">就绪。部署 = 投送 7 个脚本到 /data/sr + 装自启（优先 rc.local，兜底 p7boot.sh）；
+        <div class="setPanel">
+
+          <!-- ===== 显示 ===== -->
+          <div class="tab on" id="tabDisp">
+            <div class="grp">数据源</div>
+            <div class="row sw"><label>模拟数据</label><input type="checkbox" id="optMock"></div>
+            <div class="row sw"><label>预览数据</label><input type="checkbox" id="optNavDemo"></div>
+            <div class="row"><label>转向</label><input type="range" id="optDemoMv" min="0" max="6" step="1"><span class="val" id="optDemoMvV">右转</span></div>
+            <div class="row"><label>距离</label><input type="range" id="optDemoDist" min="0" max="500" step="5"><span class="val" id="optDemoDistV">132</span></div>
+            <div class="hint" style="padding-top:0">「模拟数据」= 用假的车道线/目标车数据（左上角标「模拟」），关掉恢复实车，自动开启的那种收到实车帧仍会自动关。「预览数据」= 用假的导航数据点亮引导卡和里程卡，可用下面两行调转向和距离，配合仰角/高度实时看效果。两者都只在本机生效，不读写车机。</div>
+
+            <div class="grp">画面</div>
+            <div class="row"><label>亮度</label><input type="range" id="optBright" min="0.7" max="1.8" step="0.05"><span class="val" id="optBrightV">1.15</span></div>
+            <div class="hint" style="padding-top:0">整体画面曝光；觉得比车机其他应用暗就往上加</div>
+
+            <div class="grp">自车</div>
+            <div class="row sw"><label>自定义配色</label><input type="checkbox" id="optPaintOn"></div>
+            <div class="row"><label>色盘</label><input type="color" id="optPaintColor" value="#9fa5aa"><span class="val" id="optPaintColorV">#9fa5aa</span></div>
+            <div class="row"><label>常用</label><div id="paintSw" class="swrow"></div></div>
+            <div class="row sw"><label>彩虹路面</label><input type="checkbox" id="optRainbow"></div>
+            <div class="hint" style="padding-top:0">开启 LCC 时自车车道**路面**铺流动彩虹（类似特斯拉 Rainbow Road）；两条车道线保持蓝色不变。关掉则只有深蓝车道线</div>
+            <div class="row"><label>后移</label><input type="range" id="optEgoBack" min="0" max="1.5" step="0.05"><span class="val" id="optEgoBackV">0.45</span></div>
+            <div class="hint" style="padding-top:0">关掉配色用默认银灰。后移 = 把整台车模往车尾方向挪（单位米），P7 比原来的程序化车头长，跟车近时会扎进前车，往后挪 0.3~0.6 米通常就够。只动车模显示位置，不影响 SR 判距</div>
+
+            <div class="grp">中上方时速</div>
+            <div class="row sw"><label>显示时速</label><input type="checkbox" id="optSpeed"></div>
+            <div class="row"><label>大小</label><input type="range" id="optSpeedSize" min="0.6" max="2.2" step="0.05"><span class="val" id="optSpeedSizeV">1.00</span></div>
+            <div class="row"><label>水平</label><input type="range" id="optSpeedX" min="-200" max="200" step="4"><span class="val" id="optSpeedXV">0</span></div>
+            <div class="row"><label>垂直</label><input type="range" id="optSpeedY" min="-40" max="280" step="4"><span class="val" id="optSpeedYV">0</span></div>
+
+            <div class="grp">顶部日期</div>
+            <div class="row sw"><label>显示日期</label><input type="checkbox" id="optDate"></div>
+            <div class="row"><label>大小</label><input type="range" id="optDateSize" min="1" max="2.4" step="0.05"><span class="val" id="optDateSizeV">1.00</span></div>
+            <div class="row sw"><label>加粗</label><input type="checkbox" id="optDateBold"></div>
+            <div class="row"><label>水平</label><input type="range" id="optDateX" min="-36" max="36" step="1"><span class="val" id="optDateXV">0</span></div>
+            <div class="hint" style="padding-top:0">顶部居中显示「12月2日 周三」，高度对齐车机状态栏那一行；和车速互不影响。水平 0=居中，负值往左、正值往右</div>
+
+            <div class="grp">导航（车机导航，需要 adb 授权）</div>
+            <div class="row"><label>adb 通道</label><span id="adbStateTxt" style="font-size:13px;color:#8fa3b6">—</span></div>
+            <div class="row"><label>导航数据</label><span id="navDbgTxt" style="font-size:12.5px;color:#8fa3b6">—</span></div>
+            <div class="row"><label>辅助驾驶</label><span id="adasTxt" style="font-size:12.5px;color:#8fa3b6">—</span></div>
+            <div class="hint" style="padding-top:0">lcc / acc / xp 分别是车机 CarProperty 的 SCU_LCC_SW / SCU_ACC_ST / SCU_XPILOT_ST 原始值。实测开 LCC 时 xp 从 1 跳到 4（acc 从 1/2 跳到 3），判定用 xp≥3，自车左右两条车道线变蓝</div>
+            <div class="row"><label>导航UI</label><span id="uiStateTxt" style="font-size:12.5px;color:#8fa3b6">—</span></div>
+            <div class="dbtns2"><button id="optA11y">启用无障碍读取（推荐）</button></div>
+            <div class="hint" style="padding-top:0">直接读导航卡片上的文字（转向/距离/路名），和导航界面完全一致，比日志快也不会错。点一次即可，之后长期有效</div>
+            <div class="row sw"><label>引导卡</label><input type="checkbox" id="optNavGuide"></div>
+            <div class="row sw"><label>背景板</label><input type="checkbox" id="optNavBg"></div>
+            <div class="row sw"><label>简约显示</label><input type="checkbox" id="optNavSimple"></div>
+            <div class="row sw"><label>千米换算</label><input type="checkbox" id="optNavKm"></div>
+            <div class="row"><label>大小</label><input type="range" id="optNavSize" min="0.7" max="2" step="0.05"><span class="val" id="optNavSizeV">1.00</span></div>
+            <div class="row"><label>拉长</label><input type="range" id="optNavStretch" min="1" max="4" step="0.05"><span class="val" id="optNavStretchV">1.00</span></div>
+            <div class="row"><label>水平</label><input type="range" id="optNavX" min="-200" max="200" step="4"><span class="val" id="optNavXV">0</span></div>
+            <div class="row"><label>仰角</label><input type="range" id="optNavTilt" min="0" max="90" step="2"><span class="val" id="optNavTiltV">65</span></div>
+            <div class="row"><label>高度</label><input type="range" id="optNavY" min="0.6" max="5" step="0.1"><span class="val" id="optNavYV">2.8</span></div>
+            <div class="hint" style="padding-top:0">转向箭头 + 距离 + 路名；没有引导数据时自动淡出。仰角 0=贴地平铺、90=竖直正对驾驶视角（默认 65）。仰角调低变平时把「拉长」加大，可抵消透视压扁、字更好读。adb 通道显示「未连接」时先点下面的「授权 adb」，车机会弹一次允许</div>
+            <div class="row sw"><label>里程卡</label><input type="checkbox" id="optNavTrip"></div>
+            <div class="row"><label>大小</label><input type="range" id="optNavTripSize" min="0.8" max="2" step="0.05"><span class="val" id="optNavTripSizeV">1.15</span></div>
+            <div class="hint" style="padding-top:0">左下角：剩余里程 · 时间 · 到达时刻</div>
+
+            <div class="grp">转向图标标定</div>
+            <div class="row sw"><label>图标名判转向</label><input type="checkbox" id="optIconOn"></div>
+            <div class="row"><label>当前图标</label><span id="iconNow" style="font-size:12.5px;color:#8fa3b6">—</span></div>
+            <div class="row"><label>图标历史</label><span id="iconHist" style="font-size:12px;color:#8fa3b6">—</span></div>
+            <div class="row"><label>自动学习</label><span id="iconAutoTxt" style="font-size:12px;color:#8fa3b6">—</span></div>
+            <div class="hint" style="padding-top:0">自动学习：播报后 1 秒内刚切换的图标才记账，同一图标 3 票同方向自动生效；出现第二个方向就永久丢弃（该图标被多个转向复用）。手动标定优先级更高。跑几程就能攒齐，不用手动点。</div>
+            <div class="dbtns2">
+              <button type="button" data-ic="0">直行</button>
+              <button type="button" data-ic="1">左转</button>
+              <button type="button" data-ic="2">右转</button>
+              <button type="button" data-ic="3">掉头</button>
+            </div>
+            <div class="dbtns2">
+              <button type="button" data-ic="5">左前</button>
+              <button type="button" data-ic="6">右前</button>
+              <button type="button" id="iconClr">清空标定</button>
+            </div>
+            <div class="hint" style="padding-top:0">图标名（onUpdateTurnIcon 的 resName）就是车机导航界面上此刻那个箭头，实时、不早不晚，只是它没有语义，得人工对一次：开着导航，看界面箭头长什么样，点上面最像的按钮，就把「当前图标」这个名字绑上去。之后同一个图标直接判成该转向。表为空 / 关掉这个开关时完全走语音播报，表现和现在一致。</div>
+
+
+            <div class="grp">歌词（车机媒体，不经过仪表）</div>
+            <div class="row sw"><label>显示歌词</label><input type="checkbox" id="optLyric"></div>
+            <div class="row sw"><label>背景板</label><input type="checkbox" id="optLyricBg"></div>
+            <div class="hint" style="padding-top:0">默认关闭：歌词直接压在场景上，和仪表一致</div>
+            <div class="row"><label>字号</label><input type="range" id="optLyricSize" min="0.6" max="3.5" step="0.05"><span class="val" id="optLyricSizeV">1.00</span></div>
+            <div class="row"><label>每行字数</label><input type="range" id="optLyricW" min="12" max="60" step="1"><span class="val" id="optLyricWV">26</span></div>
+            <div class="row"><label>水平</label><input type="range" id="optLyricX" min="-60" max="60" step="2"><span class="val" id="optLyricXV">0</span></div>
+            <div class="row"><label>垂直</label><input type="range" id="optLyricY" min="-30" max="160" step="2"><span class="val" id="optLyricYV">0</span></div>
+            <div class="hint" id="lyricState">歌词状态：—</div>
+
+            <div class="grp">盲区辅助圆弧</div>
+            <div class="row sw"><label>显示圆弧</label><input type="checkbox" id="optBsd"></div>
+            <div class="row"><label>大小</label><input type="range" id="optBsdScale" min="0.5" max="2.5" step="0.05"><span class="val" id="optBsdScaleV">1.00</span></div>
+            <div class="row"><label>间距</label><input type="range" id="optBsdGap" min="-1.0" max="3.0" step="0.05"><span class="val" id="optBsdGapV">0.00</span></div>
+            <div class="hint" style="padding-top:0">大小 = 圆弧半径倍率（1.00 为默认 0.92 m 半径，圆心固定在车尾角）；间距 = 整条弧再往外推多少米（可为负 = 贴近车身）。两者互不影响：大小改弧长/厚度，间距只平移</div>
+            <div class="row"><label>呼吸</label><input type="range" id="optBsdBreath" min="0" max="100" step="5"><span class="val" id="optBsdBreathV">50</span></div>
+            <div class="hint" style="padding-top:0">0 = 常亮不呼吸；数值越大明暗起伏越明显</div>
+            <div class="hint" id="bsdState">盲区状态：—</div>
+            <div class="dbtns2">
+              <button id="optNotif">开启通知权限（adb）</button>
+              <button id="optAdb">授权 adb</button>
+            </div>
+            <div class="grp">重置</div>
+            <div class="hint" style="padding-top:0">把所有自定义恢复到初始值。需要连点两次确认，随后页面会重载。</div>
+            <div class="dbtns2"><button id="optResetAll">恢复初始设置</button></div>
+          </div>
+
+          <!-- ===== 仪表部署 ===== -->
+          <div class="tab" id="tabDeploy">
+            <div class="drow"><label>车机地址</label><div class="ro" id="dpIp">—</div></div>
+            <div class="drow"><label>仪表 IP</label><input id="dpHost" spellcheck="false"></div>
+            <div class="drow"><label>FTP 端口</label><input id="dpPort" spellcheck="false"></div>
+            <div class="drow"><label>账号</label><input id="dpUser" spellcheck="false"></div>
+            <div class="drow"><label>密码</label><input id="dpPass" type="password" spellcheck="false" placeholder="留空"></div>
+            <div class="drow"><label>数据通道</label><select id="dpMode">
+              <option value="0">自动（PASV/PORT、账号逐一试写探测）</option>
+              <option value="1">强制 PASV（仪表助手实测）</option>
+              <option value="2">强制 PORT（P7Show SR 文档实测）</option>
+            </select></div>
+            <div class="drow"><label>数据端口</label><input id="dpRecvPort" spellcheck="false" placeholder="7000"></div>
+            <div class="drow"><label>开机拉起</label>
+              <input type="checkbox" id="dpAutoStart" class="ios">
+              <button class="mini" id="dpStartNow" style="flex:none">立即拉起</button></div>
+            <div class="hint" style="padding-top:0">由车机开机后通过仪表管理通道（30510）执行仪表上的 srboot.sh，<b>不修改仪表任何启动文件</b>。</div>
+            <div class="drow"><label>本地 shell</label><div class="ro" id="dpAdbState">未连接（部署默认走 30510，通常不需要）</div><button class="mini" id="dpAdbBtn">申请授权</button></div>
+            <div id="dpStatus">状态：未检测</div>
+            <div id="dpLog">就绪。部署 = 投送 7 个脚本到 /data/sr + 装自启（优先 rc.local，兜底 p7boot.sh）；
 还原 = 停进程 + 移除自启 + 删脚本。
 与「P7 仪表助手」共存：它卸载时 rm -rf /data/p7assist 不会波及 /data/sr。</div>
+            <div class="dbtns">
+              <button id="dpCheck">检测状态</button>
+              <button id="dpDeploy" class="primary">一键部署</button>
+              <button id="dpRestore" class="danger">一键还原</button>
+            </div>
+          </div>
+
+          <!-- ===== 关于 ===== -->
+          <div class="tab" id="tabAbout">
+            <div class="about-t">车机SR（p7-sr-viewer）</div>
+            <div class="about-p">仪表 SR 数据 → 车机 3D 渲染。免费开源，仅供学习研究，禁止倒卖。</div>
+            <div class="about-p"><a href="https://github.com/LjIanXi/p7-sr-viewer" target="_blank" rel="noreferrer">github.com/LjIanXi/p7-sr-viewer</a></div>
+            <div class="about-p">与小鹏汽车无任何关系，非官方应用。程序可能存在不可预知的问题，后果自负。</div>
+          </div>
+
+        </div>
       </div>
-      <div class="dbtns">
-        <button id="dpCheck">检测状态</button>
-        <button id="dpDeploy" class="primary">一键部署</button>
-        <button id="dpRestore" class="danger">一键还原</button>
+    </div>
+  </div>
+
+  <!-- 右上角歌词（样式参考仪表歌词块：歌名 + 当前行 + 下一行） -->
+  <div id="lyricBox">
+    <div class="ly-title"></div>
+    <div class="ly-view">
+      <div class="ly-roll">
+        <div class="ly-prev"></div>
+        <div class="ly-cur"></div>
+        <div class="ly-next"></div>
       </div>
+    </div>
+    <div class="ly-ctrl">
+      <div class="ly-btn" data-ctl="prev" title="上一首"><svg viewBox="0 0 24 24"><path d="M6 5h2.2v14H6zm3.4 7L19 5.4v13.2z"/></svg></div>
+      <div class="ly-btn" data-ctl="toggle" title="播放/暂停"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></div>
+      <div class="ly-btn" data-ctl="next" title="下一首"><svg viewBox="0 0 24 24"><path d="M15.8 5h2.2v14h-2.2zM5 5.4L13.6 12 5 18.6z"/></svg></div>
     </div>
   </div>
 </div>
@@ -301,6 +690,9 @@ function applySafeTop(){
   // 有原生桥但读不到高度 → 用实测兜底 100（90 物理 / 0.9）；
   // 纯浏览器预览没有桥 → 0，不影响本地调样式。
   var css = sbPx > 0 ? (sbPx / dpr) : (window.SRScreen ? 100 : 0);
+  // 调试：?safetop=100 在没有原生桥的浏览器里模拟车机的状态栏高度，
+  // 否则本地 --safe-top=0，顶部元素（车速/引导卡）会和真机上长得不一样。
+  if(Q.has('safetop')) css=parseFloat(Q.get('safetop'))||0;
   // 状态栏下沿留 6px 余量，避免按钮贴边点不准
   if (css > 0) css += 6;
   css = Math.round(Math.max(0, Math.min(150, css)));
@@ -341,6 +733,10 @@ function applyUiScale(){
   const isNarrow=(innerWidth/Math.max(innerHeight,1))<1.1||innerWidth<1000;
   const k=Math.min(2.4,Math.max(isNarrow?0.85:0.55,Math.min(kw,kh)));
   document.documentElement.style.setProperty('--u',k.toFixed(3));
+  // 设置页专用缩放 --su：面板是「要读要点的界面」，不能跟场景一起被 --u 压到 0.55/0.85。
+  // 两种窗口都给更实用的字号：窄屏至少 1.15（原来 0.85），宽屏按视口放大、封顶 1.9。
+  const su=Math.min(1.9,Math.max(1.15,Math.min(innerWidth/1000,innerHeight/760)));
+  document.documentElement.style.setProperty('--su',su.toFixed(3));
   // 判据用宽高比为主、宽度为辅：1/3 屏 918×1200 → 0.77 必判窄；
   // 而 1024×1200 这类「宽不到 1000 但比例正常」不会误判。
   const mode=getScreenMode();
@@ -356,6 +752,61 @@ function applyUiScale(){
 // 相机按视口比例适配：宽高比小于 1.1 时（竖长条 / 1/3 屏）加大垂直视角，
 // 否则水平视野太窄会看不到相邻车道。上限 46°，再大天空占比就压不住了。
 let viewMode='drive';
+/* ---- 档位联动视角 ----
+   档位来源：仪表帧 host-vcu-current-gearlev → JSON ego.gear，
+   值域 1=D 2=N 3=R 4=P（文档 §3.5 实车标定）。
+
+   P：展示视角（车头朝左下、前上方俯视，可对车模自由拖动；停手 5 s 后回位）
+   非 P（D/R/N）：跟车视角
+   规则：只在 P ↔ 非 P 切换时飞镜头；R→D 等非 P 之间不重复飞。
+   镜头动画在 animate() 里推进，动画期间禁用 OrbitControls，结束再交还。 */
+let gearCur=0, gearRestoreTimer=0, camAnim=null;
+function gearParkPose(){
+  const narrow=innerWidth/Math.max(1,innerHeight)<1.1;
+  // 车头朝 +Z。相机在车头右前方偏上（+X/+Z），车头投影到屏幕左侧；
+  // 俯角约 25°，能看到前脸、车顶和一侧车身，与特斯拉停车展示视角一致。
+  // 相机压低到俯角约 14°（FOV 36° → 画面上边缘朝上 4°，地平线落在画面上部）。
+  // 再高就只看到天空渐变、看不到地平线；再低车顶会消失。
+  // target 必须对准自车实际中心：车体 = WB - egoBack（默认 1.40-0.45=0.95 m），
+  // 之前对准原点，斜视角下车会偏到画面左侧。egoBack 滑条改了这里跟着走。
+  const cz=SEDAN.WB-(+disp.egoBack||0);
+  return narrow
+    ? {pos:[10.5,4.6,9.5], tgt:[0,1.0,cz]}
+    : {pos:[7.6,3.8,8.2], tgt:[0,1.0,cz]};
+}
+function gearDrivePose(){
+  // 与 setView('drive') 同一站位，保证 R→D、P→D 的落点一致
+  return {pos:[0,7.2,-17], tgt:[0,2.2,10]};
+}
+function flyCamera(pose,ms){
+  if(!camera||!controls) return;
+  camAnim={p0:camera.position.clone(),t0:controls.target.clone(),
+    p1:new THREE.Vector3().fromArray(pose.pos),
+    t1:new THREE.Vector3().fromArray(pose.tgt),
+    start:performance.now(),dur:ms||1000};
+  try{ controls.enabled=false; }catch(e){}
+}
+function applyGear(g){
+  if(!(g>=1&&g<=4)) return;
+  const wasP=gearCur===4;
+  if(g===gearCur) return;
+  gearCur=g;
+  clearTimeout(gearRestoreTimer);
+  const isP=g===4;
+  // 非 P 之间（含 R→D）不重复飞；只有 P ↔ 非 P 才切
+  if(isP===wasP) return;
+  flyCamera(isP?gearParkPose():gearDrivePose(),isP?1100:900);
+  if(window.console) console.log('[sr] gear='+g+(isP?' → 展示视角':' → 跟车视角'));
+}
+/** P 档拖动停手 5 s 后回展示视角。每次拖动结束都重算，连续拖动不打断。 */
+function scheduleParkRestore(){
+  clearTimeout(gearRestoreTimer);
+  if(gearCur!==4) return;
+  gearRestoreTimer=setTimeout(function(){
+    if(gearCur!==4||camAnim) return;
+    flyCamera(gearParkPose(),1200);
+  },5000);
+}
 function applyCamera(){
   const a=Math.max(0.2,innerWidth/innerHeight);
   const base=(viewMode==='show')?44:36;
@@ -376,34 +827,97 @@ renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
 app.appendChild(renderer.domElement);
-const controls=new OrbitControls(camera,renderer.domElement);
-controls.target.set(0,1.0,15);controls.enableDamping=true;
-// 视角约束：只挡住「能看到车底」和「缩进车身」两种极端，其余全部放开。
-// 之前 minDistance=6 / maxDistance=70 / 极角 0.22~88.85° / target 夹 y≤4、z≤50，
-// 四个方向都顶得很死，实际手感就是「拖不动、拖了又被弹回去」。
-controls.minPolarAngle=0.10;                    // 允许接近正上方俯视
-controls.maxPolarAngle=Math.PI/2-0.004;         // ≈89.77°，接近水平；仍保证相机在 target 上方
-controls.minDistance=5;                         // 只挡贴进车身
-controls.maxDistance=140;                       // 想拉远看全场景也行
-controls.screenSpacePanning=false;              // 平移沿地面走，高度不变
-controls.enablePan=true;
-controls.rotateSpeed=1.0;
-controls.zoomSpeed=1.2;
+/* 轨道控制。放在函数里是为了能「重建」——
+   车机分屏/切窗口时，WebView 有时只派发 pointercancel 而不是 pointerup，
+   OrbitControls 内部的指针计数就清不掉：下次单指按下被当成「第二根手指」，
+   于是旋转模式失效（拖动变成平移/缩放，或者干脆不动）。
+   这条路在 three 里没有公开 API 能清，只能 dispose 重建一个。 */
+let controls=null;
+function makeControls(){
+  if(controls){ try{ controls.dispose(); }catch(e){} }
+  controls=new OrbitControls(camera,renderer.domElement);
+  controls.target.set(0,1.0,15);controls.enableDamping=true;
+  // 视角约束：只挡住「能看到车底」和「缩进车身」两种极端，其余全部放开。
+  // 之前 minDistance=6 / maxDistance=70 / 极角 0.22~88.85° / target 夹 y≤4、z≤50，
+  // 四个方向都顶得很死，实际手感就是「拖不动、拖了又被弹回去」。
+  controls.minPolarAngle=0.10;                    // 允许接近正上方俯视
+  controls.maxPolarAngle=Math.PI/2-0.004;         // ≈89.77°，接近水平；仍保证相机在 target 上方
+  controls.minDistance=5;                         // 只挡贴进车身
+  controls.maxDistance=140;                       // 想拉远看全场景也行
+  controls.screenSpacePanning=false;              // 平移沿地面走，高度不变
+  controls.enablePan=true;
+  controls.rotateSpeed=1.0;
+  controls.zoomSpeed=1.2;
+  controls.addEventListener('start',()=>{
+    userMoved=true;
+    clearTimeout(gearRestoreTimer);       // 重新拖动：撤销上一次的 5 s 回位计时
+    // 诊断用：确认拖动手势真的到了 canvas，并核对 canvas 的 CSS 尺寸与视口是否一致。
+    if(window.console) console.log('[sr] drag start '+innerWidth+'x'+innerHeight
+      +' canvas='+renderer.domElement.clientWidth+'x'+renderer.domElement.clientHeight);
+  });
+  controls.addEventListener('end',()=>{
+    scheduleParkRestore();                // P 档停手 5 s 回展示视角
+    if(window.console) console.log('[sr] drag end polar='
+      +(controls.getPolarAngle()*180/Math.PI).toFixed(1)
+      +' pos='+camera.position.toArray().map(n=>n.toFixed(1)).join(',')
+      +' tgt='+controls.target.toArray().map(n=>n.toFixed(1)).join(',')
+      +' moved='+userMoved);
+  });
+  return controls;
+}
 // 用户手动动过视角后，窗口尺寸变化不再自动重置构图（见 relayout）
 let userMoved=false;
-controls.addEventListener('start',()=>{
-  userMoved=true;
-  // 诊断用：确认拖动手势真的到了 canvas，并核对 canvas 的 CSS 尺寸与视口是否一致。
-  if(window.console) console.log('[sr] drag start '+innerWidth+'x'+innerHeight
-    +' canvas='+renderer.domElement.clientWidth+'x'+renderer.domElement.clientHeight);
-});
-controls.addEventListener('end',()=>{
-  if(window.console) console.log('[sr] drag end polar='
-    +(controls.getPolarAngle()*180/Math.PI).toFixed(1)
-    +' pos='+camera.position.toArray().map(n=>n.toFixed(1)).join(',')
-    +' tgt='+controls.target.toArray().map(n=>n.toFixed(1)).join(',')
-    +' moved='+userMoved);
-});
+makeControls();
+
+/* 兜底自愈：手势"起点到了、move 全丢"时把输入通道重建一次。
+   实测现场（左右分屏交换后）：每次按下都有 drag start，紧跟着 end，
+   polar 纹丝不动 —— 说明 WebView 收到 pointerdown 后立刻 pointercancel，
+   中间一个 pointermove 都没有。这是车机把这块区域的 input channel
+   还挂在旧窗口上的表现，改窗口尺寸能恢复，就是因为系统重新分配了通道。
+   前端能做的是：把 canvas 隐藏一帧再显示（强制重建 layer / 输入通道），
+   然后重建轨道控件。连续 3 次"按下即死"才动手，且 12 s 冷却，避免误伤正常点击。 */
+let badDowns=0, lastFixAt=0, downAt2=0, sawRealMove=false;
+(function(){
+  const el=renderer.domElement;
+  function remountInput(){
+    try{
+      el.style.display='none';
+      void el.offsetHeight;                 // 强制同步重排，逼 WebView 重建这一层
+      el.style.display='';
+      // 走一遍完整重排（等价于"改窗口大小"那条路），再重建控件
+      lastW=0; lastH=0; relayout('selfheal');
+      renderer.setSize(innerWidth,innerHeight,true);
+      scheduleControlsRebuild();
+      if(window.console) console.log('[sr] 输入通道重建（canvas 重挂 + 全量重排 + 控件重建）');
+    }catch(e){}
+  }
+  // 手动入口：画布上快速双击两次（都不带拖动）= 立即重建，用户自己能救
+  let lastTapAt=0;
+  el.addEventListener('pointerup',function(){
+    if(sawRealMove){ lastTapAt=0; return; }
+    const now=performance.now();
+    if(now-lastTapAt<400 && now-lastTapAt>40){ lastTapAt=0; lastFixAt=now; remountInput(); }
+    else lastTapAt=now;
+  },true);
+  el.addEventListener('pointerdown',function(){
+    downAt2=performance.now();
+    sawRealMove=false;
+  },true);
+  el.addEventListener('pointermove',function(){ sawRealMove=true; },true);
+  el.addEventListener('pointercancel',function(){
+    const now=performance.now();
+    // 按下不到 400 ms 就被 cancel、且一次 move 都没收到 → 这一按是被系统掐掉的。
+    // 正常的"点一下"走 pointerup，不会进这里。
+    const dead=!sawRealMove && (now-downAt2)<400;
+    if(dead){
+      badDowns++;
+      if(window.console) console.log('[sr] pointercancel 早退 x'+badDowns);
+      if(badDowns>=3 && now-lastFixAt>12000){ badDowns=0; lastFixAt=now; remountInput(); }
+    }else{
+      badDowns=0;
+    }
+  },true);
+})();
 
 /* ============================================================
    1. 光照
@@ -797,6 +1311,10 @@ const SR={
   LANE_HW:{ll:0.115,l:0.10,r:0.10,rr:0.115},
   LANE_HEX:{ll:0xf2f9ff,l:0xcfe0f6,r:0xcfe0f6,rr:0xf2f9ff},
   LANE_ALPHA:{ll:0.97,l:0.90,r:0.90,rr:0.97},
+  /* LCC 激活时自车车道两条线（l/r）变蓝。
+     原厂 M_LCC_SelfLine 的 basecolor 是 linear 0.235,0.435,0.945（≈#85aef9，浅蓝），
+     在 SR 的浅色路面上看着太淡；实车要求深蓝，改成 #123CA8（R18 G60 B168）。 */
+  LCC_HEX:0x123ca8,
   // 对象槽位：slot 7..26 = 仪表 host-vehicle-1..20（V7..V26）。
   // 仪表实发最多 6 个，多余槽位数据为哨兵 → 不渲染，白建的车模也只在有数据时才创建。
   OBJ_SLOTS:[7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26],
@@ -1196,6 +1714,85 @@ const roadFadeTex=roadFade.tex;
 
 const laneMesh={};
 let roadMesh=null, roadGeo=null, roadMat=null;
+
+/* ---- LCC 蓝色自车车道线 ----
+   仪表开 LCC 时把自车所在车道的左右两条线（id 的 l / r，内侧那两条）染成蓝色。
+   只改颜色，宽度/透明度/渐隐都不动；外侧 ll/rr 保持原样。
+   用 0→1 的系数做 220 ms 过渡，避免开关 LCC 时颜色硬跳。 */
+/* ---- 彩虹路面（特斯拉 Rainbow Road：彩虹铺在**路面**上，车道线保持蓝色）----
+   UV.y 沿路面纵向 0→1，shader 里按 vUv.y - uTime 取 HSV 色相，
+   得到一条沿道路流动的彩虹色带。GPU 算，CPU 每帧只写两个 uniform。
+   uRainbow 由 LCC 状态驱动：0=普通路面，1=彩虹，中间平滑过渡。 */
+const RAINBOW={uTime:{value:0},uRainbow:{value:0},
+  uLaneLo:{value:0},uLaneHi:{value:1}};   // 自车车道在路面 UV.x 上的左右边界
+function injectRainbow(mat){
+  mat.onBeforeCompile=function(sh){
+    sh.uniforms.uTime=RAINBOW.uTime;
+    sh.uniforms.uRainbow=RAINBOW.uRainbow;
+    sh.uniforms.uLaneLo=RAINBOW.uLaneLo;
+    sh.uniforms.uLaneHi=RAINBOW.uLaneHi;
+    sh.vertexShader=sh.vertexShader
+      .replace('#include <common>','#include <common>\nvarying vec2 vRbUv;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvRbUv=uv;');
+    const colorChunk=sh.fragmentShader.indexOf('#include <opaque_fragment>')>=0
+      ? '#include <opaque_fragment>' : '#include <color_fragment>';
+    // Lambert 路面：在光照算完之后改 outgoingLight（彩虹是自发光的，不被明暗压暗）；
+    // Basic 材质：改 diffuseColor。
+    const target=colorChunk==='#include <opaque_fragment>'
+      ? 'outgoingLight' : 'diffuseColor.rgb';
+    sh.fragmentShader=sh.fragmentShader
+      .replace('#include <common>',`#include <common>
+varying vec2 vRbUv;
+uniform float uTime;
+uniform float uRainbow;
+uniform float uLaneLo;
+uniform float uLaneHi;
+vec3 rbHsv(vec3 c){
+  vec4 K=vec4(1.0,0.6666667,0.3333333,3.0);
+  vec3 p=abs(fract(c.xxx+K.xyz)*6.0-K.www);
+  return c.z*mix(K.xxx,clamp(p-K.xxx,0.0,1.0),c.y);
+}`)
+      .replace(colorChunk,`
+if(uRainbow>0.001){
+  // UV.y：0=自车附近，1=远处。用 +uTime 让同一色相随时间向 uv.y 减小方向移动，
+  // 即色带从远处向自车迎面而来（原来是 -uTime，色带往远处流）。
+  float h=fract(vRbUv.y*1.2 + uTime*0.45);
+  // 特斯拉实拍是高饱和纯色带：饱和度 0.98、亮度 1.0、几乎不掺底色（0.96）。
+  // 之前 0.62/0.92/0.78 偏灰，对比度不够。
+  vec3 rb=rbHsv(vec3(h,0.98,1.0));
+  // 彩虹严格限制在两条车道线之间 [uLaneLo,uLaneHi]，绝不溢出到旁边车道。
+  // 渐隐发生在**车道线内侧**：紧贴线的那一小段颜色淡下去，往车道中心渐浓。
+  // 过渡宽度取车道宽的 18%（窄车道也不会过度），最大 0.06。
+  float laneW=max(0.001,uLaneHi-uLaneLo);
+  float fade=min(laneW*0.32,0.11);
+  float inLane=smoothstep(uLaneLo,uLaneLo+fade,vRbUv.x)
+              *(1.0-smoothstep(uLaneHi-fade,uLaneHi,vRbUv.x));
+  ${target}=mix(${target},rb,uRainbow*inLane*0.96);
+}
+${colorChunk}`);
+  };
+  mat.customProgramCacheKey=function(){return 'sr-rainbow-1';};
+}
+const LCC_BLUE=new THREE.Color(SR.LCC_HEX);
+const LCC_BASE={l:new THREE.Color(SR.LANE_HEX.l),r:new THREE.Color(SR.LANE_HEX.r)};
+let lccTarget=0, lccK=0, lccApplied=-1;
+function updateLccTint(dt){
+  // 彩虹动画每帧推进（uniform 写入，CPU 零几何开销）。关掉开关时 uRainbow=0，
+  // shader 里那支直接跳过，颜色和以前一样。
+  RAINBOW.uTime.value+=(dt>0&&dt<200?dt:16)/1000;
+  RAINBOW.uRainbow.value=lccK*(disp.rainbow===false?0:1);
+  if(lccK===lccTarget && lccApplied===lccK) return;
+  const step=(dt>0&&dt<200?dt:16)/220;
+  lccK+=(lccTarget-lccK)*Math.min(1,step);
+  if(Math.abs(lccTarget-lccK)<0.004) lccK=lccTarget;
+  for(const id of ['l','r']){
+    const L=laneMesh[id]; if(!L||!L.mat||!L.mat.color) continue;
+    L.mat.color.copy(LCC_BASE[id]).lerp(LCC_BLUE,lccK);
+  }
+  lccApplied=lccK;
+}
+window.__lccTint=function(on){ lccTarget=on?1:0; };
+
 for(const id of SR.LANE_IDS){
   const pos=new Float32Array(LANE_NPT*2*3);
   const uv=new Float32Array(LANE_NPT*2*2);
@@ -1253,6 +1850,7 @@ for(const id of SR.LANE_IDS){
       polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-2,
       side:THREE.DoubleSide,fog:true}),1);
     const rmesh=new THREE.Mesh(rg,rm);
+    injectRainbow(rm);            // 彩虹铺在**路面**上；车道线保持蓝色不动
     rmesh.receiveShadow=true;
     // 路面必须先于车道线绘制：5 < 6。同值时按距离排序，2 cm 的高度差
     // 在画面里对应的深度差极小，排序结果会随相机抖动 —— 这是"车道线时隐时现"的来源。
@@ -1549,6 +2147,19 @@ function updateRoadLines(lg,maxLen,live){
     else        c=edge-out+hw;   // 线在右侧 → 右缘外扩，路面向左（0 侧）铺
   }
   R.hw=hw;
+  // 彩虹路面：把自车车道左右两条线（l / r）映射到路面 UV.x 的 0~1 区间。
+  // updateLane 里 uv.x=0 对应 x=c-hw（右侧），uv.x=1 对应 x=c+hw（左侧）。
+  // laneC0 是左为正，所以 l（左线）→大 uv，r（右线）→小 uv。
+  const lc=laneC0['l'], rc=laneC0['r'];
+  if(isFinite(lc)&&isFinite(rc)&&live['l']&&live['r']){
+    const u=x=>(x-(c-hw))/(2*hw);
+    const lo=u(rc), hi=u(lc);
+    RAINBOW.uLaneLo.value=Math.max(0,Math.min(1,Math.min(lo,hi)));
+    RAINBOW.uLaneHi.value=Math.max(0,Math.min(1,Math.max(lo,hi)));
+  }else{
+    // 没有同时识别到左右两条线：不铺彩虹（把区间收成一个点）
+    RAINBOW.uLaneLo.value=0.5; RAINBOW.uLaneHi.value=0.5;
+  }
   // 渐隐保持固定物理宽度：纹理 edge 比例 = 渐隐米数 / 路面总宽(2*hw)。
   // 这样 3 条/4 条线的过渡带一样宽、深浅一致，不会因路面变宽而被拉淡。
   roadFade.setEdge(ROAD_EDGE_FADE_M/(2*hw));
@@ -1632,7 +2243,223 @@ function updateObjects(list){
 }
 
 // --- 5.5 自车（后轴中心落在原点：车体需前移 WB）---
-makeSedan(0,SEDAN.WB,true);
+/* 自车只有 P7 真车模会露脸。
+   程序化车模（makeSedan）建出来后立刻 `curParent.add()` 就可见，而 GLB 是异步加载的
+   （3.5 MB + 71.5k 面，首次要几百毫秒），中间这段时间就会露出那台旧的白模车 ——
+   用户看到的"打开 app 先闪一下旧车"就是这个。
+   所以占位车模先不显示，等 P7 就绪（2154 行）再替换；只有加载**失败**时才把它放出来兜底，
+   宁可异常路径上突兀一次，也不要每次启动都闪。 */
+const egoFallback=makeSedan(0,SEDAN.WB,true);
+egoFallback.visible=false;
+
+/* ===== P7 真车模（从小鹏导航 APK 里找到的 edward28a 那套，另用 Sketchfab 的
+   网格 + 自己补的四轮 + 车漆配色）=====
+   模型尺寸是真实米制（长 4.86 / 宽 2.15 含镜），所以不缩放，直接放进 SR 场景。
+   姿态换算见下方注释：模型车头朝 +X，需要转成 SR 的 +Z。 */
+const egoP7=new THREE.Group();
+egoP7.name='egoP7';
+egoP7.position.z=SEDAN.WB;      // 后轴中心落在原点 → 车体前移 WB（与程序化车一致）
+egoP7.visible=false;
+scene.add(egoP7);
+
+// 车漆材质：色盘直接改这里的 color。空数组表示模型还没加载完。
+const egoPaintMats=[];
+/**
+ * 四个轮子的引用（GLTF 回调里填）。存在模块级是为了让 animate() 每帧能转它们 —— 
+ * 轮子组是回调里的局部变量，外面拿不到。
+ * dir：左右轮的转向符号。轮子组本身带了 rotation.y=π（右侧轮翻面让轮辐朝外），
+ * 同一个 rotation.z 增量在两侧会让轮毂朝相反方向转，所以要用不同符号抵消 ——
+ * 抵消之后两个轮子才是"同向滚动"（车往前走时四个轮子都朝前滚）。
+ */
+const egoWheels=[];
+// 默认银灰。原厂贴图采样值是 #c3c8cd，但 SR 场景曝光抬到 1.45（白天），
+// 照搬会渲染成接近纯白，所以这里压一档到实车观感。
+const EGO_PAINT_DEFAULT=0x9fa5aa;
+
+// 十六进制字符串 → int。色盘的 value 一定是 #rrggbb，但存储里可能是空串
+function egoPaintParse(s){
+  if(typeof s!=='string') return EGO_PAINT_DEFAULT;
+  const v=parseInt(s.trim().replace('#',''),16);
+  return isFinite(v)?(v&0xffffff):EGO_PAINT_DEFAULT;
+}
+
+/**
+ * 车身颜色。on=false 时用默认银灰。
+ * 只改「车漆」那一个材质（MAT_Xiaopeng_P7_Base），玻璃/饰条/轮毂保持原色。
+ * 注意：这里读 disp，而 disp 在本文件后半段才初始化 —— 所以只在
+ * 「GLTF 回调」和「设置变更」时调用，不能放在模块顶部即时执行。
+ */
+function applyEgoPaint(){
+  let on=false,col=EGO_PAINT_DEFAULT;
+  try{
+    on=!!disp.paintOn;
+    col=egoPaintParse(on?disp.paintColor:EGO_PAINT_DEFAULT);
+  }catch(e){ return; }        // disp 还没初始化（理论上不会走到）
+  // 夜间把漆色压暗一档：SR 夜间场景整体是深蓝，车如果按白天色值渲染，
+  // 会像自发光一样浮在环境之上（实测很假）。只压车漆，玻璃/轮毂本来就近黑。
+  let k=1;
+  try{ if(envMode==="night") k=0.85; }catch(e){}
+  if(k!==1){
+    const r=((col>>16)&0xff)*k|0, g=((col>>8)&0xff)*k|0, b=(col&0xff)*k|0;
+    col=(r<<16)|(g<<8)|b;
+  }
+  for(const m of egoPaintMats) m.color.setHex(col);
+}
+window.__egoPaint=applyEgoPaint;    // 调试入口
+
+/**
+ * 自车纵向摆位。
+ * SR 的坐标原点是**后轴**（车道线、目标车距离都按这个算），程序化车模车头到 z≈3.66，
+ * P7 真车长 4.86 米、车头到 z≈3.83。数字只差 0.17 米，但 P7 车头更宽更高，
+ * 跟车 5~6 米时看着就像扎进前车屁股。
+ * 所以允许把整台车模朝车尾方向挪 disp.egoBack 米：只动**显示**位置，
+ * SR 判距、盲区圆心都不改（那些是按后轴/车身坐标算的，挪了反而错）。
+ */
+function applyEgoOffset(){
+  const b=Math.max(0,Math.min(1.5,+disp.egoBack||0));
+  const z=SEDAN.WB-b;
+  try{ if(egoP7) egoP7.position.z=z; }catch(e){}
+  try{ if(egoFallback) egoFallback.position.z=z; }catch(e){}
+}
+
+/**
+ * 车轮滚动。
+ * 只在"真的收到车速"时转：帧里 ego.speed_kmh >= 1 才推进，停车或没数据就停在当前角度
+ * （不回零，否则松油门瞬间四个轮子会跳一下）。
+ * 角速度取 v/r（0.32 m 轮胎半径），但**封顶 9 rad/s**：60 km/h 理论值 52 rad/s，
+ * 在 60 fps 下会和帧率混叠，看起来像倒转/跳帧，反而假。封顶后低速段仍是真实比例。
+ */
+let wheelAng=0;
+function updateWheelSpin(dt){
+  if(!egoWheels.length) return;
+  let kmh=0;
+  try{
+    if(lastFrame&&lastFrame.ego&&isFinite(lastFrame.ego.speed_kmh)) kmh=lastFrame.ego.speed_kmh;
+  }catch(e){}
+  if(kmh<1) return;
+  let w=(kmh/3.6)/0.32;
+  if(w>9) w=9;
+  wheelAng+=w*((dt>0&&dt<200)?dt:16)/1000;
+  if(wheelAng>6.2831853) wheelAng-=6.2831853;
+  for(let i=0;i<egoWheels.length;i++) egoWheels[i].g.rotation.z=egoWheels[i].dir*wheelAng;
+  window.__wheelDbg={n:egoWheels.length,ang:+wheelAng.toFixed(3),kmh:kmh};   // 排查用
+}
+
+new GLTFLoader().load('./models/xpeng_p7.glb', function(g){
+  const root=g.scene;
+  root.updateMatrixWorld(true);
+
+  /* 轮子部件在导出时实例变换全丢了 —— 所有轮毂/刹车盘/卡钳的中心都是 (0,-0.64,0)，
+     全叠在车底中央。所以先把它们摘出来当模板，再按实车轴距摆到四角。 */
+  const parts={},toRemove=[];
+  root.traverse(function(o){
+    if(!o.isMesh) return;
+    const mn=(o.material&&o.material.name)||'';
+    if(/MAT_Tire_Hub|MAT_Tire_Disk|MAT_Tire_Brake/.test(mn)){
+      (parts[mn]=parts[mn]||[]).push({geo:o.geometry,mat:o.material});
+      toRemove.push(o);
+    }
+  });
+  for(const o of toRemove) if(o.parent) o.parent.remove(o);
+  const pick=function(k){ return (parts[k]&&parts[k][0])||null; };
+  const hub  =pick('MAT_Tire_Hub')||pick('MAT_Tire_Hub.001');
+  const disk =pick('MAT_Tire_Disk');
+  const brake=pick('MAT_Tire_Brake.002')||pick('MAT_Tire_Brake.003');
+  // 几何原点不在中心时 clone 出来会偏，先统一挪到原点
+  [hub,disk,brake].forEach(function(t){
+    if(!t) return;
+    t.geo.computeBoundingBox();
+    const c=t.geo.boundingBox.getCenter(new THREE.Vector3());
+    t.geo.translate(-c.x,-c.y,-c.z);
+  });
+
+  /* 车漆。必须 vertexColors:false —— 模型自带 COLOR_0 顶点色（青/紫/绿），
+     不关掉会盖住材质颜色，实车上看着就是一台花车。 */
+  root.traverse(function(o){
+    if(!o.isMesh||!o.material) return;
+    const mn=o.material.name||'';
+    let col=null,rough=0.5,metal=0.0;
+    if(/Base/.test(mn)){        col=EGO_PAINT_DEFAULT; rough=0.32; metal=0.45; }
+    else if(/Black/.test(mn)){  col=0x1b1d20; rough=0.45; metal=0.20; }
+    else if(/Glass/.test(mn)){  col=0x14181d; rough=0.10; metal=0.30; }
+    else if(/Tire_Hub/.test(mn)){col=0x8f989f; rough=0.22; metal=0.95; }
+    else if(/Tire_/.test(mn)){  col=0x121417; rough=0.90; metal=0.00; }
+    else if(/Lights/.test(mn)){ col=0xffffff; rough=0.20; metal=0.00; }
+    else if(/Details/.test(mn)){col=0x2a2e33; rough=0.55; metal=0.15; }
+    if(col===null) return;
+    const nm=new THREE.MeshStandardMaterial({
+      color:col,roughness:rough,metalness:metal,
+      vertexColors:false,side:o.material.side
+    });
+    if(/Base/.test(mn)){ nm.metalness=0.28; egoPaintMats.push(nm); }  // SR 场景没有环境贴图，金属度太高会发黑
+    o.material=nm;
+    o.castShadow=true;
+  });
+
+  /* 轮子：轮胎(胎面圆筒 + 两侧环形胎壁) + 原模型轮毂/刹车盘。
+     轮位是扫车身顶点量出来的实际轮拱位置，不是估的：
+       前拱 x 中心 1.56、后拱 -1.40，拱顶高 0.59，车身半宽 0.94，地面 y=0。
+     轮胎半径取 0.32（直径 0.64）：轮拱只有 0.59 高，再大会穿模。 */
+  const WHEEL={xF:1.56,xR:-1.40,z:0.80,y:0.32,r:0.32,w:0.245};
+  const tireMat =new THREE.MeshStandardMaterial({color:0x14161a,roughness:0.95,metalness:0.0,side:THREE.DoubleSide});
+  const hubMat  =new THREE.MeshStandardMaterial({color:0x8d949b,roughness:0.34,metalness:0.35});
+  const brakeMat=new THREE.MeshStandardMaterial({color:0x3a3f44,roughness:0.60,metalness:0.30});
+  const wheelGrps=[];
+  for(const pos of [[WHEEL.xF,WHEEL.z],[WHEEL.xF,-WHEEL.z],[WHEEL.xR,WHEEL.z],[WHEEL.xR,-WHEEL.z]]){
+    const px=pos[0],pz=pos[1];
+    const grp=new THREE.Group();
+    // 胎面：无端盖圆筒（有端盖会把轮毂整个盖住，看着就是四个黑饼）
+    const side=new THREE.Mesh(new THREE.CylinderGeometry(WHEEL.r,WHEEL.r,WHEEL.w,32,1,true),tireMat);
+    side.rotation.x=Math.PI/2;
+    grp.add(side);
+    // 胎壁：两侧圆环，内孔留给轮毂
+    const hole=WHEEL.r*0.72;
+    for(const sz of [1,-1]){
+      const face=new THREE.Mesh(new THREE.RingGeometry(hole,WHEEL.r,32),tireMat);
+      face.position.z=sz*WHEEL.w/2;
+      if(sz<0) face.rotation.y=Math.PI;
+      grp.add(face);
+    }
+    if(hub){ const hm=new THREE.Mesh(hub.geo,hubMat); hm.position.z=0.012; grp.add(hm); }
+    if(disk){ const dm=new THREE.Mesh(disk.geo,brakeMat); dm.position.z=-0.02; grp.add(dm); }
+    grp.position.set(px,WHEEL.y,pz);
+    // 车头朝 +X 时驾驶员右手边是 +Z：右侧两个轮子转 180°，轮辐面才朝外
+    if(pz>0) grp.rotation.y=Math.PI;
+    wheelGrps.push(grp);
+    root.add(grp);
+    // 右侧轮因为已经翻了 π，它的局部 Z 轴和左侧相反，rotation.z 要用反号才同向。
+    // 符号实车对过：这个方向才是"车往前开、轮子往前滚"，反过来看着像倒车。
+    egoWheels.push({g:grp, dir: pz>0 ? 1 : -1});
+  }
+
+  /* 摆正 + 落地。Sketchfab 根节点自带旋转/缩放（-90° 再 +90°，两级抵消），
+     直接改 root.position 会被它吃掉，所以外面套一层 Group 专门做摆正。
+     车头原本朝 +X，绕 Y 转 -90° 变成 SR 要求的 +Z。 */
+  const holder=new THREE.Group();
+  holder.add(root);
+  holder.rotation.y=-Math.PI/2;
+  holder.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(holder);
+  const ctr=box.getCenter(new THREE.Vector3());
+  holder.position.y-=box.min.y;          // 落地
+  holder.position.x-=ctr.x;              // 横向居中
+  holder.position.z-=ctr.z;              // 纵向居中（后面前移到后轴）
+  // 抬高车身：轮子跟着整体上移会悬空，所以把轮子补偿回来，只抬车身
+  const LIFT=0.10;
+  holder.position.y+=LIFT;
+  for(const w of wheelGrps) w.position.y-=LIFT;
+
+  egoP7.add(holder);
+  applyEgoPaint();                        // 按当前设置上色
+  applyEgoOffset();                       // 按当前设置摆位（可能加载期间用户已经拖过滑条）
+  egoP7.visible=true;
+  egoFallback.visible=false;              // 程序化车模退场
+  if(window.__SR) window.__SR.egoReady=true;
+}, undefined, function(e){
+  // 加载失败才让占位车模上场（详见 5.5 节注释：它默认是隐藏的）
+  egoFallback.visible=true;
+  console.warn('[sr] P7 车模加载失败，改用程序化自车：',(e&&e.message)||e);
+});
 
 // --- 5.6 保活 / 渐隐 ---
 let lastFrameAt=0,frameCount=0,lastFrame=null,curFade=1,lastLaneGain=null,predEnd=0,dataEndMax=0;
@@ -1668,8 +2495,11 @@ function applyFade(f){
 // --- 5.7 帧注入 ---
 function ingest(frame,fromMock){
   if(!frame||!frame.objects)return false;
-  if(!fromMock&&mockOn){setMock(false);}     // 收到真实帧 → 自动停模拟
+  if(!fromMock&&mockOn&&!mockManual){setMock(false);}  // 自动停模拟（仅限非手动开启）
   frameCount++;lastFrameAt=performance.now();
+  // 档位：新帧放 ego.gear，兼容直接放顶层的 gear
+  const g=(frame.ego&&frame.ego.gear!=null)?frame.ego.gear:frame.gear;
+  if(g!=null&&!fromMock) applyGear(+g);
   updateLanes(frame.lane&&frame.lane.lines,frame.order);
   updateObjects(frame.objects);
   updateCones(frame.cones);
@@ -1774,6 +2604,9 @@ window.__SR_HW=function(st){hwStatus=st;};
    6. 离线模拟数据源（mock，SR_MOCK_HZ=20）
    ============================================================ */
 let mockTimer=null,mockOn=false,mockT0=performance.now();
+// 用户手动开过模拟：之后即使收到仪表实车帧也不自动关（车机上实车帧是连续的，
+// 不然开关一拨就被顶回去，根本没法用模拟数据看效果）。页面上有「模拟」标识区分。
+var mockManual=false;   // 用 var：ingest 在这行之前就引用它，避免 TDZ
 function mockFrame(){
   const t=(performance.now()-mockT0)/1000;
   const speed=64+7*Math.sin(t*0.11);
@@ -1838,8 +2671,9 @@ function setMock(on){
     const hz=isFinite(slow)&&slow>0?Math.min(slow,SR.MOCK_HZ):SR.MOCK_HZ;
     mockTimer=setInterval(mockTick,1000/hz);
   }
-  const b1=document.getElementById('btnSrcMock'),b2=document.getElementById('btnSrcLive');
-  if(b1&&b2){b1.classList.toggle('on',on);b2.classList.toggle('on',!on);}
+  // 数据源开关已搬进设置页（optMock）；主画面按钮列不再有这两个按钮。
+  const sw=document.getElementById('optMock');
+  if(sw) sw.checked=!!on;
 }
 
 /* ============================================================
@@ -1847,6 +2681,9 @@ function setMock(on){
    ============================================================ */
 const bShow=document.getElementById('btnShow'),bDrive=document.getElementById('btnDrive'),bTop=document.getElementById('btnTop');
 function setView(v){
+  camAnim=null;                         // 手动切视角：打断档位镜头动画
+  clearTimeout(gearRestoreTimer);
+  try{ if(controls) controls.enabled=true; }catch(e){}
   viewMode=v;
   userMoved=false;                      // 显式点视角按钮 = 恢复自动构图
   lsSet('view',v);
@@ -1905,23 +2742,19 @@ function setView(v){
 }
 bShow.onclick=()=>setView('show');bDrive.onclick=()=>setView('drive');bTop.onclick=()=>setView('top');
 
-// 窗口尺寸自控：车机桌面的应用列表浮层（appList，图层 41000）会盖住同一区域的
-// 普通应用窗口（21000），系统分屏拖拽时容易只显示 starting window 图标。
-// 这里直接改窗口属性，不依赖系统拖拽。
-// 注：原来的「窗口：1/3 屏」按钮已删除 —— 系统三分屏适配通了（见 SrActivity），
-// 手动缩窗反而会绕开系统的区域分配，现在是多余入口。
-(function(){
-  const wf=document.getElementById('btnWinFull');
-  const call=(mode)=>{
-    let ok=false;
-    try{ if(window.SRScreen&&window.SRScreen.setWindowFraction){ window.SRScreen.setWindowFraction(mode); ok=true; } }catch(e){}
-    if(window.console) console.log('[sr] window -> '+mode+(ok?'':' (无原生桥)'));
-  };
-  if(wf) wf.onclick=()=>call('full');
-})();
+// 「窗口：全屏」按钮已移除：系统三分屏适配通了（见 SrActivity），手动缩窗是多余入口。
+// SRScreen 原生桥保留，设置页/外部仍可调用，不再挂按钮。
 
 const bSoft=document.getElementById('btnSoft'),bNight=document.getElementById('btnNight');
 let envMode='soft';
+/* 画面亮度：ACES 色调映射会压暗中间调，实车上整体比车机其他应用灰，所以把曝光做成可调。
+   ⚠ 这里**不能直接读 disp**：setEnv() 在 2238 行就被调用，而 disp 要到 2809 行才初始化，
+   读它会抛 TDZ，模块从 setEnv 处中断 —— 页面就永远停在「初始化…」（v1.10.29 就是这么挂的）。
+   用一个提前声明的系数镜像 disp.bright，由 applyDisp 负责同步。 */
+let brightK=1.15;
+function applyBright(){
+  renderer.toneMappingExposure=(envMode==='soft'?1.45:1.0)*brightK;
+}
 function setEnv(mode){
   envMode=mode;
   lsSet('env',mode);
@@ -1932,16 +2765,19 @@ function setEnv(mode){
     scene.fog=FOG_ON?new THREE.FogExp2(0xdde3e9,0.0062):null;
     groundSoft.visible=true;groundNight.visible=false;
     roadMat.color.setHex(ROAD_HEX.soft);
-    key.intensity=1.7;rim.intensity=0.45;fill.intensity=0.4;amb.intensity=0.72;
-    renderer.toneMappingExposure=1.22;
+    key.intensity=1.95;rim.intensity=0.45;fill.intensity=0.42;amb.intensity=0.92;
+    applyBright();
   }else{
     scene.background=nightSkyTex;
     scene.fog=FOG_ON?new THREE.FogExp2(0x1a2f52,0.0055):null;
     groundSoft.visible=false;groundNight.visible=true;
     roadMat.color.setHex(ROAD_HEX.night);
     key.intensity=2.4;rim.intensity=0.7;fill.intensity=0.3;amb.intensity=0.35;
-    renderer.toneMappingExposure=1.0;
+    applyBright();
   }
+  // 昼夜切换要重刷车漆色（夜间压暗）。模型没加载完时是空操作；
+  // disp 还没初始化时 applyEgoPaint 内部 catch 掉了，不会中断这里。
+  try{ applyEgoPaint(); }catch(e){}
 }
 bSoft.onclick=()=>setEnv('soft');bNight.onclick=()=>setEnv('night');
 // 初值：优先读原生桥（车机当前日夜），没有原生桥（浏览器预览）才退回 localStorage。
@@ -1975,8 +2811,6 @@ if(Q.has('fade')){
   if(isFinite(v)){ fadeFreeze=Math.max(0,Math.min(1,v)); if(window.console)console.log('[sr] fadeFreeze='+fadeFreeze); }
 }
 
-document.getElementById('btnSrcMock').onclick=()=>setMock(true);
-document.getElementById('btnSrcLive').onclick=()=>setMock(false);
 
 /* ============================================================
    8. 面板 + 主循环
@@ -2043,14 +2877,13 @@ function updateHud(){
   // 直接统计会把路面算成第 5 条线，数据栏就会出现「5/4 线」。
   const liveN=Object.keys(laneMesh).filter(k=>k!=='road'&&laneMesh[k].mesh.visible).length;
 
-  // 数据源按钮文案跟着真实状态走。
-  // 以前这个按钮写死"数据：等实车（7000）"，切到实车后只加高亮不改字，
-  // 已经有数据了还写着"等实车"，很容易被当成"还没连上"。
-  const bLive=document.getElementById('btnSrcLive');
-  if(bLive){
-    const want=mockOn?'数据：切到实车（7000）'
-      :(lastFrameAt?'数据：实车（运行中）':'数据：等实车（7000）');
-    if(bLive.textContent!==want) bLive.textContent=want;
+  // 数据源状态只在设置页开关上体现；主面板顶部已显示「模拟/实车」。
+  // 中上方时速：帧里带 ego.speed_kmh 就显示整数，无帧或无该字段时显示 —
+  if(speedVal){
+    const kmh=lastFrame&&lastFrame.ego&&isFinite(lastFrame.ego.speed_kmh)
+      ? Math.round(lastFrame.ego.speed_kmh) : null;
+    const txt=kmh==null?'—':String(kmh);
+    if(speedVal.textContent!==txt) speedVal.textContent=txt;
   }
 
   srBody.innerHTML=
@@ -2093,6 +2926,19 @@ function animate(){
   const now=performance.now(),dt=now-last;last=now;
   if(dt<400)frames.push(dt);
   if(frames.length>900)frames.shift();
+  // 档位切换的镜头动画：easeInOutCubic，动画期间控件禁用，结束后交还。
+  // 必须在 controls.update() 之前写 camera.position / target —— update 会从
+  // 当前相机位置反算球坐标，写在它之后会被下一帧覆盖回去。
+  if(camAnim){
+    const k=Math.min(1,(now-camAnim.start)/camAnim.dur);
+    const e=k<0.5?4*k*k*k:1-Math.pow(-2*k+2,3)/2;
+    camera.position.lerpVectors(camAnim.p0,camAnim.p1,e);
+    controls.target.lerpVectors(camAnim.t0,camAnim.t1,e);
+    if(k>=1){
+      camAnim=null;
+      try{ controls.enabled=true; }catch(err){}
+    }
+  }
   // 兜底：平移不能把视点带到地面以下（否则等于看车底），也别拖到场景外。
   // 放在 update() 之前 —— OrbitControls 会按 target 反算相机位置，
   // 若在 update 之后改 target，下一帧又被拉回去，表现为抖动。
@@ -2105,18 +2951,69 @@ function animate(){
   controls.update();
   stepFade(now,dt);           // 整层渐隐：每帧推进，恢复时 250ms 平滑回升
   updateObjFade(dt);          // 目标车淡入/淡出：按真实时间推进，与数据帧率无关
+  if(typeof updateBsd==='function') updateBsd(now);   // 盲区圆弧透明度推进
+  if(typeof updateWheelSpin==='function') updateWheelSpin(dt); // 自车四轮随车速滚动
+  if(typeof updateLccTint==='function') updateLccTint(dt);     // LCC 蓝色车道线过渡
+  if(typeof updateNav3d==='function') updateNav3d(now); // 导航引导 3D 卡淡入淡出
   renderer.render(scene,camera);
   if(now-reportAt>250){
     updateHud();reportAt=now;
   }
 }
-animate();
+// 首帧必须延到下一帧再启动，不能在这里同步调用 animate()。
+// 原因：animate 里会调 updateBsd()/updateNav3d()，这两个是**函数声明**（会被提升），
+// 但它们用到的 nav3d / bsdGroup 是模块后面（约 3036/3111 行）才执行的 let 声明。
+// 同步启动时 animate 会立刻访问尚未初始化的 let → TDZ ReferenceError 从模块顶层抛出，
+// 导致后面所有顶层代码（3D 引导卡创建、用户协议绑事件）全部不执行：
+// 表现为「场景全黑 + 协议按钮点不动」。改成 rAF 后，回调一定在模块顶层跑完之后才执行。
+requestAnimationFrame(animate);
 // 统一的重排入口：窗口尺寸变了就重算 UI 缩放、相机与画布
 let lastW=0,lastH=0,lastAspect=0;
+/**
+ * 尺寸稳定 400 ms 后重建一次轨道控制。
+ * 分屏拖拽过程中尺寸连续变化，那时重建既没意义又会打断手势；等停稳再重建，
+ * 正好把「窗口切换留下的卡死指针」清干净。
+ * 手调过的视角要原样保留 —— setView 会把 userMoved 清成 false，所以先存后恢复。
+ */
+let ctrlTimer=0;
+function scheduleControlsRebuild(){
+  if(ctrlTimer) clearTimeout(ctrlTimer);
+  ctrlTimer=setTimeout(function(){
+    ctrlTimer=0;
+    try{
+      const wasMoved=userMoved;
+      const pos=camera.position.clone(), tgt=controls.target.clone();
+      makeControls();
+      setView(viewMode);                 // 恢复该视角的约束（俯视禁旋转等）
+      if(wasMoved){
+        camera.position.copy(pos);
+        controls.target.copy(tgt);
+        controls.update();
+        userMoved=true;
+      }
+      if(window.console) console.log('[sr] controls rebuilt moved='+wasMoved);
+    }catch(e){
+      if(window.console) console.log('[sr] controls rebuild fail '+e);
+    }
+  },400);
+}
+
+/* 分屏「左右交换」（把左分屏拖到右边、两边互换）时，窗口宽高**完全不变**，
+   只是 canvas 在屏幕上的位置从左边换到了右边。只看 innerWidth/Height 根本发现不了，
+   于是既不重排也不重建控件 —— 而系统在这次交换里同样可能把 pointerup 丢掉，
+   结果就是「交换完视角拖不动」。所以位置也得盯。 */
+let lastRectL=-1e9, lastRectT=-1e9;
 function relayout(why){
   // 切屏瞬间 WebView 可能返回 0 或旧值，除零会得到 NaN 投影矩阵（文档 3.2）
   if(innerWidth<10||innerHeight<10) return;
-  if(innerWidth===lastW&&innerHeight===lastH) return;
+  let moved=false;
+  try{
+    const r=renderer.domElement.getBoundingClientRect();
+    if(lastRectL>-1e8) moved=Math.abs(r.left-lastRectL)>1.5||Math.abs(r.top-lastRectT)>1.5;
+    lastRectL=r.left; lastRectT=r.top;
+  }catch(e){}
+  const sizeChanged=(innerWidth!==lastW||innerHeight!==lastH);
+  if(!moved && !sizeChanged) return;
   lastW=innerWidth;lastH=innerHeight;
   const sb=applySafeTop();
   applyUiScale();
@@ -2140,6 +3037,7 @@ function relayout(why){
   if(first||aspectJump) setView(viewMode);
   renderer.setPixelRatio(pickPixelRatio());
   renderer.setSize(innerWidth,innerHeight);
+  if(!first) scheduleControlsRebuild();     // 尺寸变了：等停稳后把拖动状态重置一遍
   if(window.console) console.log('[sr] relayout '+why+' '+innerWidth+'x'+innerHeight
     +' u='+getComputedStyle(document.documentElement).getPropertyValue('--u').trim()
     +' mode='+getScreenMode()+' safeTop='+sb.css+'px'
@@ -2215,6 +3113,11 @@ relayout('init');
   // 原生回推入口
   window.__SRDeploy = {
     onLog: function(t){ log(t); },
+    onAutoStart: function(ok, live){
+      if(!ok){ log('拉起失败：30510 不可用或命令下发失败'); return; }
+      log(live ? '拉起成功：已收到仪表数据'
+               : '已下发拉起命令，暂未收到数据（srfwd 自检约 20 秒，可稍等或重试）');
+    },
     onStatus: function(t){
       setBusy(false);
       const err = (t.indexOf('未连接')===0 || t.indexOf('检测失败')===0);
@@ -2267,6 +3170,17 @@ relayout('init');
   el('dpClose').onclick = ()=> mask.classList.remove('on');
   mask.onclick = e=>{ if(e.target===mask) mask.classList.remove('on'); };
   ['dpHost','dpPort','dpUser','dpPass','dpMode','dpRecvPort'].forEach(id=>el(id).addEventListener('change', save));
+  // 开机拉起开关（默认开）+ 立即拉起按钮
+  try{ if(window.SRNative&&window.SRNative.getAutoStart) el('dpAutoStart').checked=!!window.SRNative.getAutoStart(); }catch(e){}
+  el('dpAutoStart').addEventListener('change', e=>{
+    try{ if(window.SRNative&&window.SRNative.setAutoStart) window.SRNative.setAutoStart(e.target.checked); }catch(err){}
+    log('开机拉起：'+(e.target.checked?'已开启':'已关闭'));
+  });
+  el('dpStartNow').onclick = ()=>{
+    if(!hasNative) return;
+    log('— 通过 30510 立即拉起仪表端 —');
+    try{ window.SRNative.startDashboardNow(); }catch(e){ log('[拉起] '+e); }
+  };
 
   el('dpAdbBtn').onclick = ()=>{
     if(!hasNative) return;
@@ -2485,38 +3399,1259 @@ if(Q.get('demo')==='fade'){
   })();
 }
 
-/* ---- 首次启动的用户协议 ---- */
-/* 同意后写 localStorage（key 带版本号，将来协议改版可以让它重新弹）。
-   遮罩盖在最上层，显示期间页面所有拖拽/点击都被挡住，必须先处理协议。
-   ?eula=1 强制显示，方便预览与截图。 */
+/* ---- 首次启动的用户协议 ----
+   逻辑**不在**这个 module 里：协议是拦在所有人面前的第一道门，必须保证哪怕
+   3D 场景/数据链路整体崩掉，用户也能点掉它。所以它被拆成 </body> 前的独立
+   <script>（不依赖 three、不依赖本模块任何变量），这里不再重复绑定。 */
+/* ============================================================
+   显示设置：右上角歌词 + 自车侧后盲区圆弧
+   （数据全部来自车机侧，不经过仪表端）
+   ============================================================ */
+// 歌词默认不带背景板（直接压在场景上），和仪表歌词块一致；需要时可在设置里打开。
+const dispDef={speed:true,speedSize:1,speedX:0,speedY:0,
+  navGuide:true,navTrip:true,navTripSize:1.15,navSize:1,navX:0,navTilt:65,navY:2.8,
+  navBg:true,navStretch:1,navSimple:false,navKm:true,bright:1.15,iconJudge:true,
+  paintOn:false,paintColor:'#9fa5aa',rainbow:true,date:true,dateSize:1,dateX:0,dateBold:false,egoBack:0.45,
+  lyric:true,lyricBg:false,lyricSize:1,lyricW:26,lyricX:0,lyricY:0,bsd:true,bsdR:0.92,bsdA:0.95,bsdBreath:50,bsdGap:0,bsdScale:1};
+let disp=Object.assign({},dispDef);
+/** 引导卡距离显示：开「千米换算」且 ≥1000 m 时显示 X.XX 千米，否则原样米。 */
+function fmtNavDist(m){
+  if(!(m>=0)) return {num:'—',unit:'米'};
+  return disp.navKm&&m>=1000 ? {num:(m/1000).toFixed(2),unit:'千米'} : {num:String(m),unit:'米'};
+}
+try{
+  const o=JSON.parse(lsGet('disp')||'{}')||{};
+  // 旧版默认 lyricBg=true，会残留在存储里；bgRev 标记做一次性迁移，强制关掉
+  if(!o.bgRev){ o.lyricBg=false; o.bgRev=1; }
+  Object.assign(disp,o);
+}catch(e){}
+// 圆弧的位置/半径/亮度按设计固定，不再开放自定义（只留呼吸强度）。
+// 旧版本存过 bsdR/bsdA，这里强制回到设计值，避免老配置把弧缩小或调暗。
+disp.bsdR=0.92; disp.bsdA=0.95;
+// 日期字号下限从 0.7 提到 1.0（0.7 那档小到看不清，没用）；老配置里存的小值要归一化，
+// 否则滑条被 range 钳到 1.0、但 disp 还是 0.7，显示值和实际大小不一致。
+if(!(disp.dateSize>=1&&disp.dateSize<=2.4)) disp.dateSize=1;
+if(!(disp.dateX>=-36&&disp.dateX<=36)) disp.dateX=0;
+if(!(disp.egoBack>=0&&disp.egoBack<=1.5)) disp.egoBack=0.45;
+// 盲区：大小倍率 0.5~2.5、间距 -1.0~3.0（老配置越界回默认，否则滑条被钳住但实际值没变）
+if(!(disp.bsdScale>=0.5&&disp.bsdScale<=2.5)) disp.bsdScale=1;
+if(!(disp.bsdGap>=-1.0&&disp.bsdGap<=3.0)) disp.bsdGap=0;
+function saveDisp(){ lsSet('disp',JSON.stringify(disp)); }
+
+const speedBox=document.getElementById('speedBox');
+const speedVal=speedBox?speedBox.querySelector('.sv'):null;
+const dateBox=document.getElementById('dateBox');
+const dateTxt=dateBox?dateBox.querySelector('.dt'):null;
+const WD=['日','一','二','三','四','五','六'];
+/** 顶部日期：只在跨天/开关变化时改文字，不每帧写 DOM */
+let dateLastTxt='';
+function updateDateBox(){
+  if(!dateBox) return;
+  const on=!!disp.date;
+  dateBox.classList.toggle('on',on);
+  document.body.classList.toggle('dateOn',on);
+  dateBox.style.setProperty('--df',disp.dateSize||1);
+  // 水平偏移：left 百分比 + translateX(-50%) 自身居中，0 就是居中，
+  // 范围 ±45% 留出边距，避免贴到屏幕边缘时一半文字出框。
+  dateBox.style.left=(50+(+disp.dateX||0))+'%';
+  dateBox.style.fontWeight=disp.dateBold?'700':'400';
+  if(!on) return;
+  const d=new Date();
+  const txt=(d.getMonth()+1)+'月'+d.getDate()+'日 周'+WD[d.getDay()];
+  if(txt!==dateLastTxt&&dateTxt){ dateTxt.textContent=txt; dateLastTxt=txt; }
+}
+// 30 秒看一次就够了：只会因为跨天而变化，而且不用重建 DOM
+setInterval(updateDateBox,30000);
+const navGuide=document.getElementById('navGuide');
+const navTrip=document.getElementById('navTrip');
+const lyricBox=document.getElementById('lyricBox');
+const lyTitle=lyricBox?lyricBox.querySelector('.ly-title'):null;
+const lyCur=lyricBox?lyricBox.querySelector('.ly-cur'):null;
+const lyPrev=lyricBox?lyricBox.querySelector('.ly-prev'):null;
+const lyNext=lyricBox?lyricBox.querySelector('.ly-next'):null;
+
+function applyDisp(){
+  // 中上方时速（与歌词元素无关，先应用）
+  if(speedBox){
+    speedBox.classList.toggle('on',!!disp.speed);
+    speedBox.style.setProperty('--sf',disp.speedSize);
+    speedBox.style.setProperty('--sx',(disp.speedX||0)+'px');
+    speedBox.style.top='calc(var(--safe-top) + '+(10+(disp.speedY||0))+'px)';
+    document.body.classList.toggle('hasSpeed',!!disp.speed);
+  }
+  if(navGuide){
+    navGuide.style.setProperty('--nf',disp.navSize);
+    navGuide.style.setProperty('--nx',(disp.navX||0)+'px');
+  }
+  if(navTrip) navTrip.style.setProperty('--tf',disp.navTripSize||1.15);
+  updateDateBox();
+  brightK=(disp.bright==null?1.15:+disp.bright);
+  applyBright();
+  applyEgoPaint();          // 车身颜色（模型还没加载完时是空操作）
+  applyEgoOffset();         // 车身前后位置（同上）
+  if(!lyricBox) return;
+  lyricBox.classList.toggle('bg',!!disp.lyricBg);
+  lyricBox.style.setProperty('--lf',disp.lyricSize);
+  lyricBox.style.setProperty('--lyw',disp.lyricW||26);
+  lyricBox.style.transform='translate('+disp.lyricX+'px,'+disp.lyricY+'px)';
+  // bsdGroup 在下面才创建；用就绪标志短路，避免 const 的 TDZ 报错。
+  // 缩放作用在单个弧上（圆心固定在车尾角），不是 group ——否则半径一大圆心就跟着外移。
+  if(window.__SRBSD_READY){
+    // 大小 = 半径倍率。缩放以几何原点（圆心）为基准，所以半径和弧厚一起变、圆心不动。
+    const k=(disp.bsdScale>=0.5?+disp.bsdScale:1);
+    if(bsdArcL) bsdArcL.scale.setScalar(k);
+    if(bsdArcR) bsdArcR.scale.setScalar(k);
+    // 「间距」= 整条弧离车身再往外推多少米。改圆心横向偏移，不改半径 ——
+    // 半径一变弧长和弯曲度都跟着变，那就不是单纯的"离远一点"了。
+    const gap=+disp.bsdGap||0;
+    if(bsdArcL) bsdArcL.position.x= BSD_CX+gap;
+    if(bsdArcR) bsdArcR.position.x=-BSD_CX-gap;
+  }
+}
+applyDisp();
+
+/* ---- 歌词 ---- */
+let lyLastJson='';
+function setLyricState(txt){
+  const el=document.getElementById('lyricState');
+  if(el) el.textContent='歌词状态：'+txt;
+}
+
+/* 演示源：浏览器里没有原生桥，取不到车机 MediaSession 的歌词。
+   加 ?lyric=demo 就用一段假 LRC 按 3.4 s/行 推进，专门用来核对样式与换行。 */
+const LY_DEMO={
+  title:'一路向北', artist:'周杰伦',
+  lines:[
+    '后视镜里的世界 越来越远的道别',
+    '你转身向背 侧脸还是很美',
+    '我用眼光去追 竟听见你的泪 在车窗外面徘徊 是我错失的机会',   // 长句，用来验证折行
+    '你站的方位 跟我中间隔着泪',
+    '街景一直在后退',
+    '你的崩溃在窗外零碎',
+    '我一路向北 离开有你的季节'
+  ]
+};
+const LY_STEP=3.4;                 // 每行停留秒数
+const lyDemo=Q.get('lyric')==='demo';
+let lyDemoT0=0;
+if(lyDemo){                        // 演示模式：强制打开，并允许 ?lysize= 指定字号，避免被旧设置干扰
+  disp.lyric=true;
+  const cb=document.getElementById('optLyric');
+  if(cb) cb.checked=true;
+  const lz=parseFloat(Q.get('lysize')||'');
+  if(isFinite(lz)&&lz>0) disp.lyricSize=lz;
+}
+// 统一渲染入口：两处取数（演示/真机）都走这里，滚动与让位只在这一处算。
+let lyLastCur=null, lyGhost=null;
+const lyRollOff=Q.get('roll')==='0';
+
+// 滚动第一步：在 DOM 还是旧内容时拍一张快照，盖在原位当"滚出去的旧块"。
+function lyricSnapshot(){
+  const view=lyricBox.querySelector('.ly-view');
+  const roll=view?view.querySelector('.ly-roll'):null;
+  if(!roll) return null;
+  const g=roll.cloneNode(true);
+  g.classList.add('ly-ghost');
+  const src=roll.children, dst=g.children;
+  for(let i=0;i<src.length;i++){
+    // 把每行当前的显示状态写死，否则 has-* 更新后快照会跟着变空
+    if(dst[i]) dst[i].style.display=(getComputedStyle(src[i]).display==='none')?'none':'block';
+  }
+  g.style.top='0';                 // 相对裁剪窗口，滚出部分由 overflow 裁掉
+  view.appendChild(g);
+  return g;
+}
+
+// 滚动第二步：新内容从下方 30% 淡入就位，快照向上滚出并淡掉。
+function lyricRoll(){
+  const roll=lyricBox.querySelector('.ly-roll');
+  if(!roll) return;
+  const g=lyGhost; lyGhost=null;
+  roll.style.transition='none';
+  roll.style.transform='translateY(22%)';
+  roll.style.opacity='0.15';
+  void roll.offsetHeight;                       // 强制 reflow，否则下面的过渡不生效
+  roll.style.transition='transform .22s cubic-bezier(.22,.72,.28,1),opacity .20s ease';
+  roll.style.transform='translateY(0)';
+  roll.style.opacity='1';
+  if(g){
+    g.style.transition='transform .22s cubic-bezier(.22,.72,.28,1),opacity .22s ease';
+    requestAnimationFrame(function(){
+      g.style.transform='translateY(-45%)';
+      g.style.opacity='0';
+    });
+    setTimeout(function(){ if(g.parentNode) g.parentNode.removeChild(g); },280);
+  }
+  // 兜底归位：低帧率/无头环境里 CSS 过渡可能停在起始帧（实测停在 opacity .15），
+  // 动画时长一到就由 JS 强制写回终态，保证文字一定是实色、位置归零。
+  setTimeout(function(){
+    roll.style.transition='';
+    roll.style.transform='none';
+    roll.style.opacity='1';
+  },280);
+}
+
+let lyLastTitle='';
+function renderLyric(title,prev,cur,next){
+  if(!lyricBox) return;
+  // 车机偶尔会给出空歌名（切歌/暂停瞬间），这里保留上一次非空值，避免标题闪现后消失
+  let t=title||'';
+  if(t) lyLastTitle=t; else t=lyLastTitle;
+  const p=prev||'', c=cur||'', n=next||'';
+  const changed=(lyLastCur!==null && c!==lyLastCur);
+  if(changed && !lyRollOff) lyGhost=lyricSnapshot();   // 必须在改文本之前拍；关动画时不拍
+  lyTitle.textContent=t;
+  lyPrev.textContent=p;
+  lyCur.textContent=c;
+  lyNext.textContent=n;
+  lyricBox.classList.add('on');
+  lyricBox.classList.toggle('has-title',!!t);
+  lyricBox.classList.toggle('has-prev',!!p);
+  lyricBox.classList.toggle('has-cur',!!c);
+  lyricBox.classList.toggle('has-next',!!n);
+  lyLastCur=c;
+  if(changed && !lyRollOff) lyricRoll();   // ?roll=0 关掉滚动动画（低帧率/截图用）
+}
+
+// 高度预算：整块不超过视口高的 27%。超了先整行让掉歌名，再让掉上一句、
+// 下一句（当句优先）。让位是整行隐藏，不做省略号，也不切半行。
+function pollLyricDemo(){
+  if(!disp.lyric){ lyricBox.classList.remove('on'); setLyricState('已关闭'); return; }
+  if(!lyDemoT0) lyDemoT0=Date.now();
+  const n=LY_DEMO.lines.length;
+  const idx=Math.floor((Date.now()-lyDemoT0)/1000/LY_STEP)%n;
+  const cur=LY_DEMO.lines[idx];
+  // demo 循环播放：第一句的"上一句"取末尾，滚动才连贯
+  const prev=idx>0?LY_DEMO.lines[idx-1]:LY_DEMO.lines[n-1];
+  const next=idx+1<n?LY_DEMO.lines[idx+1]:'';
+  renderLyric(Q.get('lytitle')||(LY_DEMO.title+' · '+LY_DEMO.artist),prev,cur,next);
+  setLyricState('演示数据 ?lyric=demo · 第 '+(idx+1)+'/'+n+' 行');
+}
+function pollLyric(){
+  if(lyDemo){ pollLyricDemo(); return; }
+  const b=window.SRScreen;
+  if(!b||!b.getLyric){ setLyricState('无原生桥（浏览器预览不显示）'); return; }
+  if(!disp.lyric){ lyricBox.classList.remove('on'); setLyricState('已关闭'); return; }
+  let raw='';
+  try{ raw=b.getLyric(); }catch(e){ return; }
+  if(raw===lyLastJson){ return; }
+  lyLastJson=raw;
+  let j=null;
+  try{ j=JSON.parse(raw); }catch(e){ return; }
+  if(!j){ return; }
+  window.__lyricPlaying=!!j.playing;   // 控制条的播放/暂停图标用
+  // 点击后 1.2s 内不校准图标：媒体状态上报有延迟，太早覆盖会把刚翻的图标改回去
+  if(!window.__lyricToggleAt||Date.now()-window.__lyricToggleAt>1200){
+    const tb=lyricBox.querySelector('[data-ctl="toggle"] path');
+    if(tb) tb.setAttribute('d', j.playing
+      ? 'M6 5h4v14H6zm8 0h4v14h-4z' : 'M7 4.5v15l12-7.5z');
+  }
+  if(!j.granted){ setLyricState('未开启「通知使用权」，点下面按钮开启'); }
+  else if(!j.ok){ setLyricState('已授权，当前没有播放中的歌词'); }
+  else { setLyricState((j.playing?'播放中':'暂停')+' · '+(j.title||'')+(j.artist?' · '+j.artist:'')); }
+  if(!j.ok||!j.cur){ lyricBox.classList.remove('on'); return; }
+  renderLyric((j.title||'')+(j.artist?' · '+j.artist:''),j.prev||'',j.cur,j.next||'');
+}
+setInterval(pollLyric,250);
+setTimeout(pollLyric,300);
+
+/* ---- 点歌词浮出播放控制：上一首 / 播放暂停 / 下一首 ----
+   歌词框本身 pointer-events:none（不挡驾驶视线区域），只在点中的这一刻临时打开；
+   控制条 5 秒无操作自动淡出。按钮尺寸全部用 --ly 缩放，跟着歌词字号走。 */
+if(lyricBox){
+  let ctrlTimer=0;
+  function showLyricCtrl(){
+    lyricBox.classList.add('ctrlOn');
+    if(ctrlTimer) clearTimeout(ctrlTimer);
+    ctrlTimer=setTimeout(function(){ lyricBox.classList.remove('ctrlOn'); },5000);
+  }
+  // 点在控制条上时不要让它冒泡重开计时后又立刻触发框的点击（其实重开计时是对的）
+  lyricBox.addEventListener('click',function(e){
+    const btn=e.target.closest?e.target.closest('[data-ctl]'):null;
+    if(btn){
+      const what=btn.getAttribute('data-ctl');
+      try{
+        if(window.SRNative&&window.SRNative.lyricControl) window.SRNative.lyricControl(what);
+      }catch(err){}
+      if(what==='toggle'){
+        /* 立即按当前图标翻转，不等原生回读。
+           原来靠 setTimeout 300ms 读 window.__lyricPlaying，媒体状态上报慢一拍时
+           读到旧值 → 图标不动（功能其实已经生效）。这里先乐观更新，
+           记下时刻，pollLyric 1.2 s 内不再用原生状态覆盖，之后才校准。 */
+        const tb=lyricBox.querySelector('[data-ctl="toggle"] path');
+        if(tb){
+          const ICON_PLAY='M7 4.5v15l12-7.5z', ICON_PAUSE='M6 5h4v14H6zm8 0h4v14h-4z';
+          const wasPlaying=(tb.getAttribute('d')===ICON_PAUSE);
+          tb.setAttribute('d',wasPlaying?ICON_PLAY:ICON_PAUSE);
+          window.__lyricPlaying=!wasPlaying;
+          window.__lyricToggleAt=Date.now();
+          // 1.3s 后强制回读一次校准（pollLyric 遇到相同 JSON 会早退，不会自己刷新图标）
+          setTimeout(function(){ window.__lyricToggleAt=0; lyLastJson=''; pollLyric(); },1300);
+        }
+      }
+      showLyricCtrl();          // 点了按钮后重新给 5 秒
+      e.stopPropagation();
+      return;
+    }
+    showLyricCtrl();
+  });
+  // pollLyric 每 250ms 更新这个，用于切换暂停图标
+  window.__lyricPlaying=false;
+}
+
+/* ---- 导航卡片：车机 logcat → SRNative.getNav() ----
+   引导卡：无引导数据（guide=false）立即淡出；
+   里程卡：无里程数据（route=false）立即淡出。
+   另有「预览调试」模式（设置页开关 / ?navdemo=1）：不向车机取数，改用假数据走同一条
+   渲染路径，用来在没有导航时调 3D 卡的仰角/高度/大小，或核对每个 maneuver 的箭头。 */
+// 原生桥是否可用。注意：部署面板函数里另有一个同名局部 const，作用域只在那函数内，
+// 这里必须自己判断一次——之前 pollNav 直接引用那个局部变量，导致每轮询一次就抛
+// ReferenceError，导航卡（含 3D 卡）在真机和浏览器里都没显示过。
+const HAS_NATIVE = (typeof window.SRNative !== 'undefined') && !!window.SRNative;
+// 实测校准（导航画面 + nextManeuverID + 转向图标名三方对齐）：2 = 右转，3 = 掉头。
+// 之前把 3 当成左转，是因为广播要 60 s 才更新、看到的 id 其实是上一个路口的。
+// 图标名（sou8 之类）本身是真值，但要靠设置页「转向图标标定」人工对一次才能用。
+const MANEUVER={0:'↑',1:'↰',2:'↱',3:'↶',4:'↷',5:'↖',6:'↗'};
+const MANEUVER_NAME={0:'直行',1:'左转',2:'右转',3:'掉头',4:'右转',5:'靠左',6:'靠右'};
+function navArrow(id){ return MANEUVER[id]||'↱'; }
+
+/* 预览调试用的假数据源。只在本机生效，不读写车机任何东西。 */
+let navDemo = Q.has('navdemo') || lsGet('navdemo')==='1';
+let navDemoMv = parseInt(lsGet('navdemoMv'),10);
+if(!(navDemoMv>=0&&navDemoMv<=6)) navDemoMv=2;
+let navDemoDist = parseInt(lsGet('navdemoDist'),10);
+if(!(navDemoDist>=0)) navDemoDist=132;
+if(Q.has('navdist')) navDemoDist=Math.max(0,parseInt(Q.get('navdist'),10)||0);
+function navDemoData(){
+  return {ok:true,guide:true,route:true,
+    maneuver:navDemoMv,segment:navDemoDist,nextManeuverDist:48,road:'预览·演示道路',
+    dist:4119,time:509,arrive:'上午01:07'};
+}
+
+/* 把一份导航数据铺到 3D 卡 / DOM 卡 / 里程卡上（真实数据与假数据共用） */
+function applyNav(j){
+  // 引导卡：没有箭头/距离数据就淡出
+  nav3dData=j;                 // 3D 平面每帧按 guide 标记淡入淡出
+  if(j.guide && typeof window.drawNav3d==='function'){
+    window.drawNav3d({maneuver:j.maneuver,segment:j.segment,
+      nextManeuverDist:j.nextManeuverDist,road:j.road});
+  }
+  if(navGuide && !HAS_NATIVE && !navDemo){  // 浏览器普通预览才用 DOM 卡；真机/预览调试都用 3D 平面
+    const on=!!(disp.navGuide && j.guide);
+    navGuide.classList.toggle('on',on);
+    if(on){
+      const arw=navGuide.querySelector('.arw'),
+            dist=navGuide.querySelector('.dist'),
+            road=navGuide.querySelector('.road'),
+            nx=navGuide.querySelector('.next');
+      if(arw) arw.textContent=navArrow(j.maneuver);
+      const fd=fmtNavDist(j.segment);
+      if(dist) dist.innerHTML=fd.num+' <small>'+fd.unit+'</small>';
+      if(road) road.textContent=j.road||'—';
+      if(nx){
+        const nd=fmtNavDist(j.nextManeuverDist);
+        nx.innerHTML='随后<b>'+navArrow(j.maneuver)+'</b>'+nd.num+nd.unit;
+      }
+    }
+  }
+  // 里程卡：没有剩余里程/时间数据就淡出
+  if(navTrip){
+    const on=!!(disp.navTrip && j.route);
+    navTrip.classList.toggle('on',on);
+    if(on){
+      const a=navTrip.querySelector('.a'), b=navTrip.querySelector('.b');
+      const km=(j.dist>=0?(j.dist/1000).toFixed(1):'—')+' 公里';
+      const min=(j.time>=0?Math.round(j.time/60):'—')+' 分钟';
+      if(a) a.textContent=km+'  '+min;
+      if(b) b.textContent=j.arrive?('预计 '+j.arrive+' 到'):'';
+    }
+  }
+}
+
+/* 开关只管显示，不等下一帧数据。
+   原来开关的回调是 pollNav()，而 pollNav 开头有 raw===navLastRaw 就直接 return，
+   数据没变时开关根本不会生效 —— 里程卡开关"点了没反应"就是这个原因。 */
+function applyNavVisibility(){
+  const d=nav3dData;
+  if(navTrip) navTrip.classList.toggle('on',!!(disp.navTrip && d && d.route));
+  if(navGuide && !HAS_NATIVE && !navDemo){
+    navGuide.classList.toggle('on',!!(disp.navGuide && d && d.guide));
+  }
+}
+
+let navLastRaw='', navLastUI='';
+/** 最近一次读到的导航 UI 文字。声明必须留着：mergeNavUI 会往里写，
+    module 是严格模式，少这行就会 ReferenceError，pollNav 整个跑不起来（卡片全灭）。 */
+let navUI=null;
+
+/* ---- 转向的两个来源，优先级：图标名 > 语音播报 ----
+   1) 图标名（onUpdateTurnIcon 的 resName）**实时、不早不晚**，就是导航界面上此刻
+      那个箭头本身，理论上是最准的。缺点是没有语义（sou8、sou10…），必须有一张
+      "名字 → 转向"的表。
+   2) 语音播报：覆盖率好，但有时间偏差 —— "四百米后掉头"在离路口四百米就播了，
+      那时界面上还是直行；反过来路口已过、播报可能还停在上一句。
+      之前拿播报给图标名当标签做自学习，就是被这个偏差带偏的，
+      于是出现"sou8 既像直行又像掉头"，才误判成图标名不可用。
+   表只能人工对一次（设置页「转向图标标定」），存在本机。
+   表里没有这个图标时，自动退回播报，所以空表 = 现在的表现，不会更差。 */
+let iconMap={};
+try{ const o=JSON.parse(lsGet('navIconMap')||'{}'); if(o&&typeof o==='object') iconMap=o; }catch(e){ iconMap={}; }
+
+/* ---- sou 图标自动累积（把人工标定变成自动收敛）----
+   原理：播报文本是"方向标签"，但它有提前量；图标名是"被标对象"，切换是实时的。
+   只取**播报之后 1 秒内刚切换**的图标（resAge<1000），这时两者才对得上。
+   同一个图标名累计 3 次同方向才采纳写进生效表；只要出现过第二个方向就永久拉黑
+   （说明这个资源名被多个转向复用，粒度不够，不能用来判方向）。
+   手动标定的 iconMap 优先级更高，自动表只作补充。 */
+let iconAuto={};          // {key:dir} 已收敛的自动映射
+let iconVotes={};         // {key:{dir:count,...}} 投票明细
+let iconBanned={};        // {key:1} 冲突丢弃
+try{
+  const o=JSON.parse(lsGet('navIconAuto')||'{}');
+  if(o&&typeof o==='object'){
+    iconAuto=o.map||{}; iconVotes=o.votes||{}; iconBanned=o.ban||{};
+  }
+}catch(e){ iconAuto={};iconVotes={};iconBanned={}; }
+function saveIconAuto(){
+  try{ lsSet('navIconAuto',JSON.stringify({map:iconAuto,votes:iconVotes,ban:iconBanned})); }catch(e){}
+}
+/** 播报状态机：新播报 → 记方向；之后 1 s 内的新图标 → 投一票 */
+let iconLearn={tts:'',dir:-1,at:0,used:''};
+function learnIcon(j,now){
+  if(!disp.iconJudge) return;
+  const tts=String(j.turnIcon||''), rn=String(j.resName||'');
+  if(!tts || j.manSrc!=='tts' || j.maneuver<0) return;
+  if(tts!==iconLearn.tts){                 // 一条新播报
+    iconLearn={tts:tts,dir:j.maneuver,at:now,used:''};
+    return;                                // 这一轮先不投票，等图标切换
+  }
+  if(!rn || iconLearn.used===rn || iconLearn.dir<0) return;
+  if(now-iconLearn.at>1000) return;        // 超过 1 s，播报和图标对不上了
+  const age=(typeof j.resAge==='number')?j.resAge:-1;
+  if(age<0||age>=1000) return;             // 图标不是刚换的
+  const k=iconKey(rn);
+  if(!k||iconBanned[k]) return;
+  const v=iconVotes[k]||(iconVotes[k]={});
+  const dirs=Object.keys(v).map(Number).filter(d=>v[d]>0&&d!==iconLearn.dir);
+  if(dirs.length){                         // 冲突：这个图标名对应过别的方向 → 拉黑
+    iconBanned[k]=1; delete iconAuto[k]; delete iconVotes[k];
+  }else{
+    v[iconLearn.dir]=(v[iconLearn.dir]||0)+1;
+    if(v[iconLearn.dir]>=3) iconAuto[k]=iconLearn.dir;   // 3 票同方向，采纳
+  }
+  iconLearn.used=rn;
+  saveIconAuto();
+}
+
+/** vector_ic_xlarge_normal_ic_sou8 → sou8（资源名前缀各版本可能变，只认最后一段） */
+function iconKey(rn){ const a=String(rn||'').split('_'); return a[a.length-1]||''; }
+function iconManeuver(rn){
+  if(!disp.iconJudge) return -1;
+  const k=iconKey(rn);
+  if(iconBanned[k]) return -1;
+  const manual=iconMap[k];
+  if(typeof manual==='number'&&manual>=0) return manual;
+  const v=iconAuto[k];
+  return (typeof v==='number' && v>=0) ? v : -1;
+}
+
+
+/* 用导航 UI 上的文字覆盖日志数据。
+   日志（updateNaviInfo 60 s 一次、实时行 3 s 一次）和语音播报都比界面慢，
+   界面上的字才是用户此刻看到的那一个，所以距离/路名/转向都以它为准。 */
+function mergeNavUI(j, ui){
+  navUI=ui;
+  if(!ui || ui.fresh!==1) return;         // 5 秒内没事件：导航没开，保持原样
+  if(ui.dist>=0){ j.segment=ui.dist; j.segSrc='ui'; }
+  // 路名要和**导航卡片上显示的完全一致**：那是 "转入的道路"（turn_road_name），
+  // 例如卡上写「环山大道」，而此时 guide_curroad_name 可能是「无名道路」。
+  // 之前反过来优先 curRoad，结果我们的卡和导航对不上——用户看到的"道路不对"就是这个。
+  // curRoad 只在 turn 为空时兜底（刚进引导、还没有转入路名的时候）。
+  if(ui.road){ j.road=ui.road; j.roadSrc='ui-turn'; }
+  else if(ui.curRoad){ j.road=ui.curRoad; j.roadSrc='ui-cur'; }
+  if(ui.nextDist>=0) j.nextManeuverDist=ui.nextDist;
+  // 转向不在这里改：只由播报决定（见上面那段注释）
+  // ⚠ 引导卡是否显示**只由 Java 侧的 j.guide 决定**（已 armed + 里程卡有效），
+  // 无障碍 UI 只提供距离/路名的数值，绝不碰 j.guide。
+  // 原来这里有 `if(ui.dist>=0) j.guide=true`：无障碍有 5 秒缓存，退出导航后
+  // fresh 可能还是 1，就把已清零的 guide 顶回 true → 箭头卡时不时闪一下。
+}
+
+function pollNav(){
+  if(navDemo){ applyNav(navDemoData()); return; }   // 预览模式优先，忽略真实数据
+  if(!HAS_NATIVE) return;                // 浏览器预览没有导航数据源
+
+  // 1) 导航 UI 文字（无障碍）：有就最准
+  let ui=null;
+  try{
+    const u=window.SRNative.getNavUI?window.SRNative.getNavUI():'';
+    if(u && u!==navLastUI){ navLastUI=u; try{ ui=JSON.parse(u); }catch(e){} }
+  }catch(e){}
+  // 2) 车机日志（兜底，也是里程卡的唯一来源）
+  let raw='';
+  try{ raw=window.SRNative.getNav()||''; }catch(e){ raw=''; }
+  const rawChanged=(raw!==navLastRaw);
+  if(rawChanged) navLastRaw=raw;
+  if(!rawChanged && !ui) return;          // 两边都没变，不重绘
+
+  let j=null;
+  try{ j=raw?JSON.parse(raw):null; }catch(e){ j=null; }
+  if(!j) j={ok:1,guide:false,route:false,maneuver:0,segment:-1,nextManeuverDist:-1,
+            dist:-1,time:-1,arrive:'',road:''};
+  if(ui) mergeNavUI(j, ui);
+  else if(navUI) mergeNavUI(j, navUI);    // 日志变了但 UI 没变：沿用上次的 UI 覆盖
+
+  /* 转向：先拿 Java 侧按播报判的方向喂给自动学习，再让标定过的图标名生效。
+     顺序不能反 —— iconManeuver 命中后会把 j.manSrc 改成 icon，学进去就成自循环了。 */
+  learnIcon(j,Date.now());
+  const mv=iconManeuver(j.resName);
+  if(mv>=0){ j.maneuver=mv; j.manSrc='icon'; }
+  applyNav(j);
+}
+// 1 s 取一次：getNav() 只是读 Java 侧的缓存字段，几乎零开销；
+// 真正耗时的是 Java 后台那条 logcat，已压到 0.57 s。
+setInterval(pollNav,300);
+setTimeout(pollNav,600);
+
+/* ---- 辅助驾驶状态：LCC 激活时自车车道线变蓝 ----
+   数据来自车机 CarProperty（SCU_LCC_SW / SCU_ACC_ST / SCU_XPILOT_ST），不走仪表。
+
+   实车标定（2026-12-02 22:56，P 挡静止→开 LCC 行驶）：
+     SCU_XPILOT_ST  未激活一直 = 1（时间戳几小时不变）→ 开 LCC 瞬间 2 → 稳定在 4
+     SCU_ACC_ST     未激活在 1/2 之间反复跳（不能用）→ 开 LCC 后 3
+     SCU_LCC_SW     全程没产生过事件（lastEvent 里根本不出现）
+   所以判据只用 XPILOT_ST：>=3 即认为 LCC 激活。取 3 而不是 4，是为了跳过那个
+   只停留约 5 秒的过渡态 2；也兼容将来 NGP/NOA 用更大的值。
+   ACC 单独开启时 XPILOT_ST 仍是 1（ACC_ST 才有 3），所以不会误判成 LCC。 */
+const LCC_MIN=3;
+let adasLast='', adasProbeDone=false;
+function pollAdas(){
+  // 一次性探针：确认桥和方法到底在不在（前面一直没有任何 adas 日志，只能先确认这一步）
+  if(!adasProbeDone && window.console){
+    adasProbeDone=true;
+    console.log('[sr] adas probe native='+HAS_NATIVE+' fn='
+      +(window.SRNative?typeof window.SRNative.getAdas:'noSRNative'));
+  }
+  if(!HAS_NATIVE) return;
+  let s='';
+  try{ s=window.SRNative.getAdas?window.SRNative.getAdas():''; }catch(e){ s=''; }
+  if(!s) return;
+  let j=null; try{ j=JSON.parse(s); }catch(e){ j=null; }
+  if(!j) return;
+  const txt='lcc='+j.lcc+'  acc='+j.acc+'  xp='+j.xp+(j.avail?'':'  (CarProperty 不可用)')
+    + (j.err&&j.err!=='未初始化'?('  '+j.err):'');
+  if(txt!==adasLast){
+    adasLast=txt;
+    // 状态变化打到控制台（logcat 的 sr-web tag）：这个字段排查只能靠它，
+    // 因为 CarProperty 失败信息不会进 logcat，只体现在返回值里。
+    if(window.console) console.log('[sr] adas '+txt);
+    const el=document.getElementById('adasTxt');
+    if(el) el.textContent=txt;
+  }
+  const on=(j.xp>=LCC_MIN)?1:0;
+  if(window.__lccForce) return;          // ?lcc=1 调试时不让真实状态盖掉
+  if(on!==lccTarget) lccTarget=on;
+}
+setInterval(pollAdas,500);
+setTimeout(pollAdas,900);
+
+/* ---- 导航引导：3D 平面悬浮在自车前上方，固定跟随车头朝向 ----
+   自车固定在场景原点、车头朝 +Z；平面放在车前 (0,y,+z)，水平平铺（绕 X 转 -90°），
+   这样相机怎么转它都留在车头前方。文字用 CanvasTexture 画，无引导数据时 opacity 渐变到 0。 */
+let nav3d=null, nav3dTex=null, nav3dMat=null, nav3dData=null, nav3dA=0;
+// 姿态用的常量对象：每帧只改数值、不新建，避免 60fps 产生垃圾
+const _navAxisX=new THREE.Vector3(1,0,0), _navAxisY=new THREE.Vector3(0,1,0);
+const _navQx=new THREE.Quaternion(), _navQy=new THREE.Quaternion();
+try{
+  const W=1024,H=512;
+  const c=document.createElement('canvas');c.width=W;c.height=H;
+  const x=c.getContext('2d');
+  nav3dTex=new THREE.CanvasTexture(c);
+  nav3dTex.colorSpace=THREE.SRGBColorSpace;
+  nav3dTex.minFilter=THREE.LinearFilter;nav3dTex.magFilter=THREE.LinearFilter;
+  nav3dMat=new THREE.MeshBasicMaterial({map:nav3dTex,transparent:true,opacity:0,
+    depthWrite:false,side:THREE.DoubleSide});
+  nav3d=new THREE.Mesh(new THREE.PlaneGeometry(8,4),nav3dMat);
+  // 姿态（朝向 + 仰角）由 updateNav3d 每帧算，见下
+  nav3d.position.set(0,2.8,9);            // 自车前上方
+  nav3d.renderOrder=8;                    // 画在路面之上
+  scene.add(nav3d);
+
+  // 重绘纹理（数据变了才调）
+  window.drawNav3d=function(d){
+    if(!x||!d) return;
+    x.clearRect(0,0,W,H);
+    // 底板可关。关掉后文字直接压在场景上：白字必须配**实心描边**，
+    // 只靠 shadow 在白天浅色路面上是糊的（实测几乎看不出字）。
+    const withBg = disp.navBg!==false;
+    const simple = !!disp.navSimple;         // 简约：只留"即将的箭头 + 距离"
+    x.shadowBlur=0;x.shadowColor='transparent';
+    if(withBg){
+      // 简约模式的底板只包住中间那段，不然两侧留一片空板很难看
+      const bx = simple ? W/2-320 : 8;
+      const bw = simple ? 640 : W-16;
+      x.fillStyle='rgba(8,14,22,0.78)';
+      roundRect(x,bx,8,bw,H-16,28);x.fill();
+      x.strokeStyle='rgba(70,110,150,0.65)';x.lineWidth=3;x.stroke();
+    }
+    // 无背景时给文字做"柔光 + 细边"：
+    // 之前是 16px 纯黑硬边，缩放后在车上看像贴了层黑胶带。改成先用 shadowBlur
+    // 铺一层柔和暗晕（负责从浅色路面上把字托起来），再描一圈薄边（负责收紧轮廓），
+    // 两层叠加边缘是渐变的，不会出现硬边割裂。
+    const tx=(sv,px,py)=>{
+      if(!withBg){
+        x.lineJoin='round';x.miterLimit=2;
+        x.shadowColor='rgba(0,4,10,0.80)';
+        x.shadowBlur=30;
+        x.strokeStyle='rgba(0,6,14,0.55)';
+        x.lineWidth=7;
+        x.strokeText(sv,px,py);
+        x.shadowBlur=0;
+      }
+      x.fillText(sv,px,py);
+    };
+    const arrow=navArrow(d.maneuver)||'↱';
+    const fd=fmtNavDist(d.segment);
+    const segTxt=fd.num, segUnit=fd.unit;
+
+    if(simple){
+      // 整体居中：箭头 + 距离 + 单位，不画路名和"随后"
+      x.textAlign='left';x.textBaseline='middle';
+      x.font='bold 240px sans-serif';
+      const aw=x.measureText(arrow).width;
+      x.font='bold 180px ui-monospace,Consolas,monospace';
+      const nw=x.measureText(segTxt).width;
+      x.font='600 72px sans-serif';
+      const uw=x.measureText(segUnit).width;
+      const gap=48,gap2=14;
+      let px=W/2-(aw+gap+nw+gap2+uw)/2;
+      x.fillStyle='#ffffff';x.font='bold 240px sans-serif';
+      tx(arrow,px,H/2);px+=aw+gap;
+      x.font='bold 180px ui-monospace,Consolas,monospace';
+      tx(segTxt,px,H/2-10);px+=nw+gap2;
+      x.fillStyle='#a9c8e6';x.font='600 72px sans-serif';
+      tx(segUnit,px,H/2+26);
+      nav3dTex.needsUpdate=true;
+      return;
+    }
+
+    // 箭头
+    x.fillStyle='#ffffff';x.font='bold 190px sans-serif';
+    x.textAlign='center';x.textBaseline='middle';
+    tx(arrow,150,H/2-10);
+    // 距离大字
+    x.textAlign='left';
+    x.fillStyle='#ffffff';x.font='bold 150px ui-monospace,Consolas,monospace';
+    tx(segTxt,300,H/2-46);
+    const dw=x.measureText(segTxt).width;
+    // 无背景时副文字要提亮：#a9c8e6 / #93a4b6 是给深色底板配的，
+    // 直接压在浅色路面上对比度不够（实测路名几乎看不见）。
+    x.fillStyle=withBg?'#a9c8e6':'#dbe9f7';x.font='600 64px sans-serif';
+    tx(segUnit,300+dw+14,H/2-40);
+    // 路名
+    x.fillStyle=withBg?'#93a4b6':'#e6eff9';x.font='52px sans-serif';
+    tx(d.road||'—',300,H/2+86);
+    // 随后
+    if(d.nextManeuverDist>=0){
+      x.textAlign='right';x.fillStyle=withBg?'#8fa3b6':'#cddcea';x.font='46px sans-serif';
+      tx('随后',W-40,H/2-70);
+      const nd=fmtNavDist(d.nextManeuverDist);
+      x.fillStyle=withBg?'#cfe0f0':'#f2f8ff';x.font='bold 80px sans-serif';
+      tx(navArrow(d.maneuver===1?0:d.maneuver===2?1:d.maneuver)+' '+nd.num+nd.unit,W-40,H/2+10);
+    }
+    nav3dTex.needsUpdate=true;
+  };
+  function roundRect(ctx,px,py,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(px+r,py);ctx.lineTo(px+w-r,py);ctx.quadraticCurveTo(px+w,py,px+w,py+r);
+    ctx.lineTo(px+w,py+h-r);ctx.quadraticCurveTo(px+w,py+h,px+w-r,py+h);
+    ctx.lineTo(px+r,py+h);ctx.quadraticCurveTo(px,py+h,px,py+h-r);
+    ctx.lineTo(px,py+r);ctx.quadraticCurveTo(px,py,px+r,py);ctx.closePath();
+  }
+}catch(e){ nav3d=null; }
+
+/* 设置改了要立刻重画（背景开关、拉伸都影响纹理/比例）。
+   用最后一次的导航数据重绘，不必等车机下一帧推送。 */
+function redrawNav3d(){
+  if(!nav3dData||!nav3dData.guide) return;
+  if(typeof window.drawNav3d!=='function') return;
+  window.drawNav3d({maneuver:nav3dData.maneuver,segment:nav3dData.segment,
+    nextManeuverDist:nav3dData.nextManeuverDist,road:nav3dData.road});
+}
+
+/* 每帧推进 3D 引导卡的淡入淡出；位置/大小随设置 */
+function updateNav3d(now){
+  if(!nav3d||!nav3dMat) return;
+  const want=(disp.navGuide && nav3dData && nav3dData.guide)?1:0;
+  // 0.5 s 淡变（和 DOM 卡一致）
+  const step=Math.min(1,16/500);
+  nav3dA += (want-nav3dA)*step;
+  if(Math.abs(want-nav3dA)<0.01) nav3dA=want;
+  nav3dMat.opacity=nav3dA*0.92;
+  nav3d.visible=nav3dA>0.01;
+  // ---- 姿态：仰角 0°=完全平铺贴地，90°=竖直正对驾驶视角 ----
+  // 自车固定在原点、车头朝 +Z，默认相机在车后（-Z）往 +Z 看，所以卡片的"正面"
+  // 要朝 -Z（车尾方向）才正对驾驶视角：先绕 Y 转 180° 定朝向，再绕 X 后仰。
+  // tilt=90° → 法线 (0,0,-1) 竖直；tilt=0° → 法线 (0,1,0) 平铺。
+  // 中间值法线为 (0,sin(90-tilt),-cos(90-tilt))，即"朝后 + 略微朝上"的仰面悬浮。
+  const tilt=(disp.navTilt==null?65:+disp.navTilt)*Math.PI/180;
+  _navQy.setFromAxisAngle(_navAxisY,Math.PI);
+  _navQx.setFromAxisAngle(_navAxisX,tilt-Math.PI/2);
+  nav3d.quaternion.copy(_navQy).multiply(_navQx);
+  // 大小/位置：--nf 缩放平面，左右偏移 + 高度可调
+  // stretch 只放大局部 Y（画面上的"纵向"）：仰角越小、透视压缩越狠，
+  // 把它拉长正好抵消压缩，字看起来才是正常比例。
+  const s=disp.navSize||1;
+  const sy=(disp.navStretch==null?1:+disp.navStretch);
+  nav3d.scale.set(s,s*sy,1);
+  nav3d.position.set(disp.navX||0,(disp.navY==null?2.8:+disp.navY),9);
+}
+
+// 调试入口（浏览器预览用，不影响车机）：
+//   ?tilt=30    临时覆盖仰角（0=平铺贴地，90=竖直正对驾驶视角）
+//   ?navy=3     临时覆盖卡片离地高度
+//   ?navdemo=1  预览模式（同设置页开关，用假导航数据点亮引导卡/里程卡）
+if(Q.has('tilt')) disp.navTilt=parseFloat(Q.get('tilt'));
+if(Q.has('navy')) disp.navY=parseFloat(Q.get('navy'));
+if(Q.has('stretch')) disp.navStretch=parseFloat(Q.get('stretch'));
+if(Q.get('navbg')==='0') disp.navBg=false;
+if(Q.get('simple')==='1') disp.navSimple=true;
+// 盲区间距：?bsdgap=0.8（米，负值往车身里收）
+if(Q.has('bsdgap')){ disp.bsdGap=parseFloat(Q.get('bsdgap'))||0; applyDisp(); }
+// 盲区大小：?bdss=1.8（半径倍率）
+if(Q.has('bdss')){ const v=parseFloat(Q.get('bdss')); if(isFinite(v)) disp.bsdScale=Math.max(0.5,Math.min(2.5,v)); applyDisp(); }
+// LCC 蓝色车道线：?lcc=1 强制打开（真实开关等采样确认字段后接上）
+if(Q.get('lcc')==='1'){ lccTarget=1; window.__lccForce=1; }
+// 顶部日期：?dsize=2.2 字号倍率、?dx=-45 水平偏移（%）
+if(Q.has('dsize')){ const v=parseFloat(Q.get('dsize')); if(isFinite(v)) disp.dateSize=Math.max(1,Math.min(2.4,v)); }
+if(Q.has('dx')){ const v=parseFloat(Q.get('dx')); if(isFinite(v)) disp.dateX=Math.max(-36,Math.min(36,v)); }
+if(Q.get('dbold')==='1') disp.dateBold=true;
+// 彩虹车道线：?rainbow=0 关掉（退回深蓝）
+if(Q.get('rainbow')==='0') disp.rainbow=false;
+// 引导卡千米换算：?navkm=0 关（距离始终显示米）
+if(Q.get('navkm')==='0') disp.navKm=false;
+// 档位视角：?gear=4（P 展示） / ?gear=1（D 跟车），本地验证用
+if(Q.has('gear')) applyGear(parseInt(Q.get('gear'),10));
+// 自车后移：?eb=0.8（米）
+if(Q.has('eb')){ const v=parseFloat(Q.get('eb')); if(isFinite(v)) disp.egoBack=Math.max(0,Math.min(1.5,v)); applyEgoOffset(); }
+// 车身颜色：?paint=ff3300 直接给车漆上色（不用进设置页）
+if(Q.has('paint')){
+  const pv=Q.get('paint');
+  disp.paintOn=true; disp.paintColor='#'+pv.replace('#','');
+  applyEgoPaint();
+}
+if(navDemo) pollNav();          // 预览模式：立刻点亮，不等第一次 2.5s 轮询
+
+/* ---- 盲区圆弧：贴在自车左右两侧后方，随视角一起转（3D 对象，天然跟随） ---- */
+const BSD_R0=0.92;                      // 弧半径（m）：以车尾角为圆心，弧尾停在车尾中线两侧
+// 圆心横向位置（m）。设置里的「间距」在这个值上再往外加，见 applyDisp。
+const BSD_CX=1.28;
+let bsdGroup=null, bsdArcL=null, bsdArcR=null;
+try{
+  bsdGroup=new THREE.Group();
+  bsdGroup.position.set(0,0.04,0);      // 略高于路面，避免 z-fighting
+  scene.add(bsdGroup);
+
+  // 车尾两侧各一条 115° 的圆弧（不是椭圆带）。
+  // 椭圆版虽然更贴车身，但两条弧尾在中线附近碰头，看起来像一条 U 形，不如分开的两条清楚。
+  // 这里圆心仍放在车尾左右角，左右圆心相距 1.84 m，弧尾之间留 ~1.3 m 间隙。
+  //   theta=0 → +X（车侧），theta=90 → -Z（车尾）
+  const mkBsdArc=function(a0,a1,color){
+    const g=new THREE.RingGeometry(BSD_R0-0.16,BSD_R0,96,1,a0*Math.PI/180,(a1-a0)*Math.PI/180);
+    g.rotateX(-Math.PI/2);
+    // 不用 additive：浅色路面上加法混合会把橙红冲成发黄的白色。
+    // toneMapped:false —— 场景是 ACES 色调映射，橙色会被压暗压灰；
+    // 关掉后按原始色值出图，亮度和对比都提一档（压在白色车道线上也不会糊）。
+    const m=new THREE.MeshBasicMaterial({color:color,transparent:true,opacity:0,
+      depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
+    const mesh=new THREE.Mesh(g,m);
+    mesh.renderOrder=7; mesh.frustumCulled=false; mesh.visible=false;
+    return mesh;
+  };
+  // 圆心在车尾两个边角（车宽 1.85 → ±0.92；车长 4.8 → 车尾 z=-2.4），
+  // 半径 0.85 m、绕角扫 165°：弧从车身侧面一路绕到车尾中线附近，
+  // 两条弧末端只留 ~0.2 m 缺口（对应参考图那对长弧）。
+  // 车道线 c0 是"左正"→ +x 是车辆左侧；左右反了就互换这两个 position。
+  // 每条弧各自位于车身"侧后方 45°"方向。收尾角从 110°/70° 收到 95°/85°，
+  // 弧尾更靠车侧，两条之间的横向空隙从 1.3 m 增到 1.7 m。
+  bsdArcL=mkBsdArc(-20,95,0xff7020);
+  bsdArcR=mkBsdArc(85,200,0xff7020);
+  // 位置：±1.28（车道线外侧），z 再前移 0.15 m（−2.05→−1.90）更靠车身。
+  // 角度不变，弧长和形态保持原样。
+  bsdArcL.position.set(BSD_CX,0,-1.90);
+  bsdArcR.position.set(-BSD_CX,0,-1.90);
+  bsdGroup.add(bsdArcL);bsdGroup.add(bsdArcR);
+  bsdGroup.visible=false;
+  window.__SRBSD_READY=true;
+}catch(e){
+  document.body.dataset.bsdErr=(e&&e.message)||String(e);
+}
+applyDisp();   // 让半径设置的缩放这时才真正生效
+
+let bsdLOn=false, bsdROn=false, bsdInfo='—';
+function pollBsd(){
+  const b=window.SRScreen;
+  if(!b||!b.getBsd){ return; }
+  let j=null;
+  try{ j=JSON.parse(b.getBsd()); }catch(e){ return; }
+  if(!j) return;
+  if(j.ok){ bsdLOn=(j.l===1); bsdROn=(j.r===1); }
+  // 读不到时不改状态：宁可保持上一次显示，也不要把正在亮的警告灭掉
+  const srcTxt = j.ok ? (j.src==='adb'?'adb':(j.src==='property'?'car property':j.src)) : ('不可用 / '+(j.adb||''));
+  bsdInfo=(j.ok?'数据源 '+srcTxt+' · ':'')+'左 '+(j.l===1?'有车':(j.l===0?'无':'?'))+' / 右 '+(j.r===1?'有车':(j.r===0?'无':'?'));
+  // 只在文字真的变了才写 DOM：50 ms 一次刷新，每次都碰 DOM 会有布局开销
+  const el=document.getElementById('bsdState');
+  if(el){
+    const txt='盲区状态：'+bsdInfo;
+    if(txt!==bsdPrevTxt){ el.textContent=txt; bsdPrevTxt=txt; }
+  }
+}
+let bsdPrevTxt='';
+setInterval(pollBsd,50);
+setTimeout(pollBsd,900);
+
+/* 每帧推进弧形透明度：亮起 0.55（随亮度设置），带轻微呼吸 */
+function updateBsd(now){
+  if(!window.__SRBSD_READY) return;
+  bsdGroup.visible=disp.bsd && (bsdArcL.material.opacity>0.012||bsdArcR.material.opacity>0.012);
+  if(!disp.bsd){ bsdArcL.material.opacity=0; bsdArcR.material.opacity=0; return; }
+  // 呼吸强度 0~100 → 明暗起伏幅度 0~0.35；0 时恒亮 0.95
+  const amp=(disp.bsdBreath==null?50:disp.bsdBreath)/100*0.35;
+  const breathe=1-amp/2+amp/2*Math.sin(now*0.006);
+  const tgt=0.95*breathe;
+  const lT=bsdLOn?tgt:0, rT=bsdROn?tgt:0;
+  bsdArcL.material.opacity+=(lT-bsdArcL.material.opacity)*0.16;
+  bsdArcR.material.opacity+=(rT-bsdArcR.material.opacity)*0.16;
+  if(bsdArcL.material.opacity>0.012) bsdArcL.visible=true;
+  if(bsdArcR.material.opacity>0.012) bsdArcR.visible=true;
+  bsdGroup.visible=true;
+}
+
+/* ---- 设置页交互 ---- */
 (function(){
-  const mask=document.getElementById('eulaMask');
+  const mask=document.getElementById('dpMask');
   if(!mask) return;
-  const KEY='eula_v1';
-  const chk=document.getElementById('eulaChk');
-  const ok=document.getElementById('eulaOk');
-  const exit=document.getElementById('eulaExit');
-  if(!chk||!ok||!exit) return;
-  let agreed=false;
-  try{ agreed=localStorage.getItem(KEY)==='1'; }catch(e){}
-  if(agreed&&!Q.has('eula')){ mask.remove(); return; }
-  document.body.classList.add('eula-on');
-  const sync=()=>{ ok.disabled=!chk.checked; };
-  chk.addEventListener('change',sync); sync();
-  ok.addEventListener('click',()=>{
-    if(!chk.checked) return;
-    try{ localStorage.setItem(KEY,'1'); }catch(e){}
-    mask.classList.add('hide');
-    document.body.classList.remove('eula-on');
-    setTimeout(()=>{ if(mask.parentNode) mask.parentNode.removeChild(mask); },260);
-    if(window.console) console.log('[sr] eula accepted');
+  const navs=Array.prototype.slice.call(document.querySelectorAll('.navItem'));
+  navs.forEach(function(b){
+    b.onclick=function(){
+      navs.forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on');
+      document.querySelectorAll('.setPanel .tab').forEach(function(t){t.classList.remove('on');});
+      const t=document.getElementById('tab'+b.dataset.tab.charAt(0).toUpperCase()+b.dataset.tab.slice(1));
+      if(t) t.classList.add('on');
+    };
   });
-  exit.addEventListener('click',()=>{
-    // 车机上有原生桥 → 直接关掉应用；浏览器预览里没有，就提示一下
-    try{ if(window.SRScreen&&window.SRScreen.exitApp){ window.SRScreen.exitApp(); return; } }catch(e){}
-    exit.textContent='预览模式无法退出';
-    setTimeout(()=>{ exit.textContent='退出'; },1600);
+  const bindChk=(id,key,after)=>{
+    const el=document.getElementById(id);
+    if(!el) return;
+    el.checked=!!disp[key];
+    el.onchange=function(){ disp[key]=el.checked; saveDisp(); if(after) after(); };
+  };
+  const bindRange=(id,vid,key,fmt,after)=>{
+    const el=document.getElementById(id), vv=document.getElementById(vid);
+    if(!el) return;
+    el.value=disp[key];
+    if(vv) vv.textContent=fmt?fmt(disp[key]):disp[key];
+    el.oninput=function(){
+      disp[key]=parseFloat(el.value);
+      if(vv) vv.textContent=fmt?fmt(disp[key]):disp[key];
+      saveDisp(); if(after) after();
+    };
+  };
+  // 调试入口：?settings=1 直接打开设置页；?bsd=1 让左右圆弧常亮（没有车机时看效果）
+  if(Q.has('settings')) setTimeout(function(){ mask.classList.add('on'); }, 300);
+  if(Q.has('bsd')){
+    // ?bsd=1 两侧亮；?bsd=l / ?bsd=r 只亮单侧，用来核对左右是否对应
+    const v=Q.get('bsd');
+    if(v==='l') bsdLOn=true;
+    else if(v==='r') bsdROn=true;
+    else { bsdLOn=true; bsdROn=true; }
+  }
+
+  // 中上方时速
+  bindRange('optBright','optBrightV','bright',v=>v.toFixed(2),applyDisp);
+
+  /* ---- 自车配色：开关 + 色盘 + 常用色点 ---- */
+  bindChk('optPaintOn','paintOn',applyDisp);
+  bindChk('optRainbow','rainbow',applyDisp);
+  bindRange('optEgoBack','optEgoBackV','egoBack',v=>v.toFixed(2),applyDisp);
+  const pcl=document.getElementById('optPaintColor');
+  const pclV=document.getElementById('optPaintColorV');
+  if(pcl){
+    pcl.value=disp.paintColor||'#9fa5aa';
+    if(pclV) pclV.textContent=pcl.value;
+    pcl.oninput=function(){
+      disp.paintColor=pcl.value;
+      if(pclV) pclV.textContent=pcl.value;
+      saveDisp(); applyEgoPaint();      // 拖动色盘时实时改漆，不必等松开
+    };
+  }
+  // 常用色：点一下等同于选色盘。颜色取自 P7 的常见车漆
+  const PRESET=['#eef1f4','#9fa5aa','#6d747a','#3a3f45','#111316',
+                '#8f1f24','#1d3f7a','#1f5c47','#7a5a2e','#4a3f6b'];
+  const swBox=document.getElementById('paintSw');
+  if(swBox){
+    PRESET.forEach(function(hex){
+      const dot=document.createElement('i');
+      dot.style.background=hex;
+      dot.title=hex;
+      dot.onclick=function(){
+        disp.paintOn=true; disp.paintColor=hex;
+        const c=document.getElementById('optPaintOn'); if(c) c.checked=true;
+        if(pcl){ pcl.value=hex; }
+        if(pclV) pclV.textContent=hex;
+        markSw();
+        saveDisp(); applyEgoPaint();
+      };
+      swBox.appendChild(dot);
+    });
+  }
+  function markSw(){
+    if(!swBox) return;
+    const cur=(disp.paintColor||'').toLowerCase();
+    Array.prototype.forEach.call(swBox.children,function(d){
+      d.classList.toggle('on',(d.title||'').toLowerCase()===cur);
+    });
+  }
+  markSw();
+
+  bindChk('optSpeed','speed',applyDisp);
+  bindRange('optSpeedSize','optSpeedSizeV','speedSize',v=>v.toFixed(2),applyDisp);
+  bindRange('optSpeedX','optSpeedXV','speedX',v=>String(v),applyDisp);
+  bindRange('optSpeedY','optSpeedYV','speedY',v=>String(v),applyDisp);
+  bindChk('optDate','date',applyDisp);
+  bindRange('optDateSize','optDateSizeV','dateSize',v=>v.toFixed(2),applyDisp);
+  bindRange('optDateX','optDateXV','dateX',v=>String(Math.round(v)),applyDisp);
+  bindChk('optDateBold','dateBold',applyDisp);
+  bindChk('optNavGuide','navGuide',applyNavVisibility);
+  bindChk('optNavTrip','navTrip',applyNavVisibility);
+  bindRange('optNavSize','optNavSizeV','navSize',v=>v.toFixed(2),applyDisp);
+  bindRange('optNavX','optNavXV','navX',v=>String(v),applyDisp);
+  bindRange('optNavTilt','optNavTiltV','navTilt',v=>String(Math.round(v)),applyDisp);
+  bindRange('optNavY','optNavYV','navY',v=>v.toFixed(1),applyDisp);
+  bindRange('optNavStretch','optNavStretchV','navStretch',v=>v.toFixed(2),applyDisp);
+  bindRange('optNavTripSize','optNavTripSizeV','navTripSize',v=>v.toFixed(2),applyDisp);
+  // 背景板/简约都是画进纹理里的，改了必须立刻重画，否则要等下一帧导航数据才变
+  bindChk('optNavBg','navBg',function(){ applyDisp(); redrawNav3d(); });
+  bindChk('optNavSimple','navSimple',function(){ applyDisp(); redrawNav3d(); });
+  bindChk('optNavKm','navKm',function(){
+    applyDisp(); redrawNav3d();
+    if(nav3dData) applyNav(nav3dData);   // 平面卡立即刷新，不传空对象以免清掉缓存
   });
+
+  /* ---- 转向图标标定：把「当前图标」绑到某个转向 ----
+     点一下就把此刻的 resName 存进本机表；同一图标再点别的按钮就是改绑。
+     纯本机数据，随「恢复初始设置」一起被清掉。 */
+  const ICON_LABEL={0:'直行',1:'左转',2:'右转',3:'掉头',5:'左前方',6:'右前方'};
+  const iconNowEl=document.getElementById('iconNow');
+  const iconHistEl=document.getElementById('iconHist');
+  /* 图标名变化历史（最多 6 个）。
+     加这个是为了看清一件事：导航箭头换了，resName 到底有没有跟着换。
+     如果开一段路历史里只有一个名字 → 高德对所有箭头复用了同一个图标资源，
+     靠 resName 判转向这条路就走不通，得换判据。 */
+  const iconHist=[];
+  let histLast='';
+  function iconNowName(){
+    const d=nav3dData;
+    return (d&&d.resName)?String(d.resName):'';
+  }
+  function renderIconNow(flash){
+    if(!iconNowEl) return;
+    const d=nav3dData;
+    const rn=iconNowName();
+    if(!rn){
+      iconNowEl.textContent=flash||'—（还没收到图标，先开导航）';
+      iconNowEl.style.color='#c96a6a'; return;
+    }
+    const k=iconKey(rn), v=iconMap[k];
+    const has=(typeof v==='number');
+    // 图标名的"新鲜度"：Java 侧记录 onUpdateTurnIcon 的时间，这里显示距今多久。
+    // 一直不涨 = 图标没换过（正常等红灯），突然变 0 = 刚换了一个箭头，可以标定。
+    const age=(d&&typeof d.resAge==='number'&&d.resAge>=0)?d.resAge:-1;
+    const ageTxt=age<0?'':(age<1500?' · 刚换':(' · '+Math.round(age/1000)+'s前'));
+    iconNowEl.textContent=k+(flash?('  '+flash):(has?('  → '+ICON_LABEL[v]):'  → 未标定'))+ageTxt;
+    iconNowEl.style.color=has?'#59c98a':'#e0a35c';
+
+    if(k!==histLast){
+      histLast=k;
+      iconHist.push({k:k,t:Date.now()});
+      if(iconHist.length>6) iconHist.shift();
+    }
+    if(iconHistEl&&iconHist.length){
+      const now=Date.now();
+      iconHistEl.textContent=iconHist.map(function(o){
+        return o.k+'('+Math.round((now-o.t)/1000)+'s)';
+      }).join(' → ');
+    }
+    // 自动学习进度：已生效的 + 正在攒票的 + 被拉黑的
+    const ae=document.getElementById('iconAutoTxt');
+    if(ae){
+      const parts=[];
+      for(const k in iconAuto) parts.push(k+'='+(ICON_LABEL[iconAuto[k]]||iconAuto[k])+'✓');
+      for(const k in iconVotes){
+        if(iconAuto[k]||iconBanned[k]) continue;
+        const v=iconVotes[k];
+        for(const d in v) parts.push(k+'→'+(ICON_LABEL[d]||d)+' '+v[d]+'/3');
+      }
+      const banned=Object.keys(iconBanned);
+      if(banned.length) parts.push('拉黑:'+banned.join(','));
+      ae.textContent=parts.length?parts.join('  '):'—（跑几程导航自动攒）';
+      ae.style.color=Object.keys(iconAuto).length?'#59c98a':'#8fa3b6';
+    }
+  }
+  document.querySelectorAll('#tabDisp button[data-ic]').forEach(function(b){
+    b.onclick=function(){
+      const rn=iconNowName();
+      if(!rn){ renderIconNow('先开导航，收到图标后再点'); return; }
+      const key=iconKey(rn);
+      const id=parseInt(b.getAttribute('data-ic'),10);
+      const had=(typeof iconMap[key]==='number');
+      iconMap[key]=id;
+      try{ lsSet('navIconMap',JSON.stringify(iconMap)); }catch(e){}
+      renderIconNow((had?'已改绑 ':'已存 ')+key+'='+ICON_LABEL[id]);
+      setTimeout(function(){ renderIconNow(); },1200);
+    };
+  });
+  const iconClr=document.getElementById('iconClr');
+  if(iconClr) iconClr.onclick=function(){
+    iconMap={};
+    iconAuto={}; iconVotes={}; iconBanned={}; iconLearn={tts:'',dir:-1,at:0,used:''};
+    iconHist.length=0; histLast='';
+    try{ lsSet('navIconMap','{}'); }catch(e){}
+    saveIconAuto();
+    renderIconNow('已清空，回到只用播报');
+    if(iconHistEl) iconHistEl.textContent='—';
+    setTimeout(function(){ renderIconNow(); },1200);
+  };
+  bindChk('optIconOn','iconJudge',function(){ renderIconNow(); });
+  setInterval(renderIconNow,1000); renderIconNow();
+
+  /* ---- 恢复初始设置：所有自定义都回到 dispDef ----
+     先清掉本应用写在 localStorage 里的全部 "sr.ui.*"，再重载页面让所有控件一起归位。
+     不用逐控件回填 —— 那种写法漏一个就会左右不一致。协议标记(eula_v1)不带前缀，不会被清。 */
+  const rst=document.getElementById('optResetAll');
+  if(rst){
+    let armed=0;
+    rst.onclick=function(){
+      if(Date.now()-armed<5000){
+        try{
+          const ks=[];
+          for(let i=0;i<localStorage.length;i++){
+            const k=localStorage.key(i);
+            if(k&&k.indexOf(LSK)===0) ks.push(k);
+          }
+          for(const k of ks) localStorage.removeItem(k);
+        }catch(e){}
+        rst.textContent='已恢复，正在重载…';
+        location.reload();
+        return;
+      }
+      armed=Date.now();
+      rst.textContent='再点一次确认';
+      rst.classList.add('danger');
+      setTimeout(function(){
+        if(rst.textContent==='再点一次确认'){ rst.textContent='恢复初始设置'; rst.classList.remove('danger'); }
+      },5200);
+    };
+  }
+
+  /* ---- adb 通道状态：导航/盲区都靠它读车机，连不上就什么都看不到 ---- */
+  const adbTxt=document.getElementById('adbStateTxt');
+  if(adbTxt){
+    const tickAdb=function(){
+      let st='—';
+      try{ st=(window.SRNative&&window.SRNative.adbState)?window.SRNative.adbState():'无原生桥'; }catch(e){}
+      adbTxt.textContent=st;
+      adbTxt.style.color = st==='已授权' ? '#59c98a'
+        : (st.indexOf('执行失败')>=0||st.indexOf('失败')>=0) ? '#c96a6a' : '#e0a35c';
+    };
+    setInterval(tickAdb,2000);tickAdb();
+  }
+
+  /* ---- 最后一次收到的导航数据（直接读前端缓存的 nav3dData，不再调 bridge，
+     否则等于每次多跑一遍 adb logcat）。card 没了时看这行就知道是"没数据"还是 guide=0 ---- */
+  const navDbg=document.getElementById('navDbgTxt');
+  if(navDbg){
+    setInterval(function(){
+      const d=nav3dData;
+      if(!d){ navDbg.textContent='无数据'; navDbg.style.color='#c96a6a'; return; }
+      const km=d.dist>=0?(d.dist/1000).toFixed(1)+'km':'-';
+      let tts='';
+      if(d.turnIcon){
+        const t=String(d.turnIcon), i=t.indexOf('onPlayTTS:');
+        tts=' 播报:'+(i>=0?t.slice(i+10,i+24):t.slice(0,14));
+      }
+      const src=(d.segSrc==='ui')?'[UI]':'[日志]';
+      let icon='';
+      if(d.resName) icon=' 图标:'+String(d.resName).split('_').pop();
+      navDbg.textContent='guide='+(d.guide?1:0)+' route='+(d.route?1:0)
+        +' 转向='+d.maneuver+'('+(d.manSrc||'-')+') 前方'+d.segment+'m'+src
+        +' 全程'+km+icon+tts;
+      navDbg.style.color = d.guide ? '#8fa3b6' : '#e0a35c';
+    },1500);
+  }
+
+  /* ---- 预览调试：用假数据驱动导航卡，方便在没有导航时调姿态 ----
+     只改本机状态，完全不碰车机；关掉时把假数据撤干净，交给真实数据。 */
+  const demoChk=document.getElementById('optNavDemo');
+  const demoMv=document.getElementById('optDemoMv'), demoMvV=document.getElementById('optDemoMvV');
+  const demoDist=document.getElementById('optDemoDist'), demoDistV=document.getElementById('optDemoDistV');
+  if(demoChk){
+    demoChk.checked=!!navDemo;
+    demoChk.onchange=function(){
+      navDemo=demoChk.checked;
+      lsSet('navdemo',navDemo?'1':'0');
+      if(navDemo){
+        // 预览就是要看卡片：引导卡开关若关着，顺手打开，免得开了没反应以为坏了
+        if(!disp.navGuide){
+          disp.navGuide=true;saveDisp();
+          const g=document.getElementById('optNavGuide');
+          if(g) g.checked=true;
+        }
+        pollNav();return;
+      }
+      nav3dData=null;                       // 3D 卡据此淡出
+      if(navGuide) navGuide.classList.remove('on');
+      if(navTrip) navTrip.classList.remove('on');
+      navLastRaw='';                        // 让下一轮真实数据能重新铺上
+    };
+  }
+  if(demoMv&&demoMvV){
+    demoMv.value=navDemoMv;
+    demoMvV.textContent=MANEUVER_NAME[navDemoMv]||'右转';
+    demoMv.oninput=function(){
+      navDemoMv=parseInt(demoMv.value,10)||0;
+      demoMvV.textContent=MANEUVER_NAME[navDemoMv]||'右转';
+      lsSet('navdemoMv',String(navDemoMv));
+      if(navDemo) pollNav();
+    };
+  }
+  if(demoDist&&demoDistV){
+    demoDist.value=navDemoDist;
+    demoDistV.textContent=String(navDemoDist);
+    demoDist.oninput=function(){
+      navDemoDist=parseInt(demoDist.value,10)||0;
+      demoDistV.textContent=String(navDemoDist);
+      lsSet('navdemoDist',String(navDemoDist));
+      if(navDemo) pollNav();
+    };
+  }
+  // 数据源开关：直接驱动 setMock（它会同步 localStorage，并启停 20Hz 模拟源）
+  const optMock=document.getElementById('optMock');
+  if(optMock){
+    optMock.checked=!!mockOn;
+    optMock.addEventListener('change',function(){
+      mockManual=optMock.checked;          // 手动开的，别被实车帧顶掉
+      setMock(optMock.checked);
+    });
+  }
+  bindChk('optLyric','lyric',pollLyric);
+  bindChk('optLyricBg','lyricBg',applyDisp);
+  bindRange('optLyricSize','optLyricSizeV','lyricSize',v=>v.toFixed(2),applyDisp);
+  bindRange('optLyricW','optLyricWV','lyricW',v=>String(v),applyDisp);
+  bindRange('optLyricX','optLyricXV','lyricX',v=>String(v),applyDisp);
+  bindRange('optLyricY','optLyricYV','lyricY',v=>String(v),applyDisp);
+  bindChk('optBsd','bsd');
+  bindRange('optBsdScale','optBsdScaleV','bsdScale',v=>v.toFixed(2),applyDisp);
+  bindRange('optBsdGap','optBsdGapV','bsdGap',v=>v.toFixed(2),applyDisp);
+  bindRange('optBsdBreath','optBsdBreathV','bsdBreath',v=>String(Math.round(v)));
+
+  const bN=document.getElementById('optNotif');
+  if(bN) bN.onclick=function(){
+    // 这台车机没有「通知使用权」设置页，Intent 跳不过去 —— 改走 adb：
+    //   cmd notification allow_listener <pkg>/<listener>
+    // 首次会先弹「允许 USB 调试」，点允许后命令才会执行。
+    try{
+      if(window.SRScreen&&window.SRScreen.grantNotificationAccess){
+        window.SRScreen.grantNotificationAccess();
+        bN.textContent='已发送（如弹窗请点允许）';
+        setTimeout(function(){ bN.textContent='开启通知权限（adb）'; },5000);
+        return;
+      }
+    }catch(e){}
+    bN.textContent='预览模式不可用';
+    setTimeout(function(){ bN.textContent='开启通知权限（adb）'; },1500);
+  };
+  /* ---- 无障碍读取：点一次就把本 App 的服务追加进系统无障碍列表 ----
+     车机上没有可跳转的无障碍设置页，所以走 App 内的本地 adb（settings put）。
+     结果通过 __SRDeploy.onLog/onDone 回推，这里只改按钮文案。 */
+  const bU=document.getElementById('optA11y');
+  const uiTxt=document.getElementById('uiStateTxt');
+  function restoreA11yBtn(){ setTimeout(function(){ if(bU) bU.textContent='启用无障碍读取（推荐）'; },3000); }
+  if(bU) bU.onclick=function(){
+    try{
+      if(!window.SRNative||!window.SRNative.ensureA11y){ bU.textContent='仅车机可用'; restoreA11yBtn(); return; }
+      bU.textContent='正在启用…';
+      window.__SRDeploy=window.__SRDeploy||{};
+      const prevLog=window.__SRDeploy.onLog, prevDone=window.__SRDeploy.onDone;
+      window.__SRDeploy.onDone=function(r){
+        bU.textContent=(r&&r.ok)?'已启用 ✓':'启用失败';
+        restoreA11yBtn();
+        setTimeout(function(){ window.__SRDeploy.onDone=prevDone; },100);
+      };
+      window.SRNative.ensureA11y();
+    }catch(e){ bU.textContent='启用异常'; restoreA11yBtn(); }
+  };
+  // 状态行：1 秒刷一次，显示无障碍是否连着、收到多少事件、读到的距离/路名
+  if(uiTxt){
+    setInterval(function(){
+      let u=null;
+      try{ const v=window.SRNative&&window.SRNative.getNavUI?window.SRNative.getNavUI():''; if(v) u=JSON.parse(v); }catch(e){}
+      if(!u){ uiTxt.textContent='无原生桥'; uiTxt.style.color='#8fa3b6'; return; }
+      if(u.enabled!==1){
+        uiTxt.textContent='未启用（点下面的按钮）'; uiTxt.style.color='#e0a35c'; return;
+      }
+      if(u.fresh!==1){
+        uiTxt.textContent='已启用，等待导航事件…（事件 '+u.events+'）';
+        uiTxt.style.color='#e0a35c'; return;
+      }
+      uiTxt.textContent='距离='+(u.dist>=0?u.dist+'m':'-')
+        +' 当前路='+(u.curRoad||'-')
+        +' 转入='+(u.road||'-')
+        +(u.turnDesc?(' 箭头='+u.turnDesc):' 箭头图无文字(正常，靠播报判)');
+      uiTxt.style.color='#59c98a';
+    },1000);
+  }
+
+  const bA=document.getElementById('optAdb');
+  // 点授权后轮询原生状态，把真实原因显示出来（"没弹框"和"连接失败"是两回事）
+  let adbTimer=0;
+  function restoreAdbBtn(){ setTimeout(function(){ bA.textContent='授权 adb'; },2500); }
+  function watchAdb(){
+    clearInterval(adbTimer);
+    let n=0, last='';
+    adbTimer=setInterval(function(){
+      n++;
+      let st='';
+      try{ st=window.SRScreen.adbState?window.SRScreen.adbState():''; }catch(e){}
+      if(st!==last){ last=st; }
+      if(st==='已授权'){
+        clearInterval(adbTimer);
+        bA.textContent='已授权 ✓';
+        restoreAdbBtn();
+        return;
+      }
+      const short=st.length>14?st.slice(0,14)+'…':st;
+      bA.textContent=st?('等待：'+short):'等待车机弹窗…';
+      if(n>=90){
+        clearInterval(adbTimer);
+        bA.textContent='授权 adb（超时）';
+        restoreAdbBtn();
+      }
+    },1000);
+  }
+  if(bA) bA.onclick=function(){
+    try{
+      if(window.SRScreen&&window.SRScreen.requestAdbAuth){
+        window.SRScreen.requestAdbAuth();
+        bA.textContent='等待车机弹窗…';
+        watchAdb();
+        return;
+      }
+    }catch(e){}
+    bA.textContent='预览模式不可用';
+    setTimeout(function(){ bA.textContent='授权 adb'; },1500);
+  };
 })();
 </script>
 <!-- 首次启动的用户协议：内容与样式对齐官方同款提示，同意后写入 localStorage 不再弹出 -->
@@ -2537,5 +4672,47 @@ if(Q.get('demo')==='fade'){
     </div>
   </div>
 </div>
+<!-- 用户协议逻辑：独立普通脚本（在 DOM 之后），不依赖主 module。
+     主 module 一旦因为三方库缺失、语法/运行期错误整体不执行，协议仍然可点，
+     不会出现「遮罩挡住全屏、按钮全是死的」这种把人锁死的状态。
+     同意后写 localStorage（key 带版本号，将来协议改版可以让它重新弹）。
+     ?eula=1 强制显示，方便预览与截图；?eula=off 跳过。 -->
+<script>
+(function(){
+  var mask=document.getElementById('eulaMask');
+  if(!mask) return;
+  var KEY='eula_v1';
+  var chk=document.getElementById('eulaChk');
+  var ok=document.getElementById('eulaOk');
+  var exit=document.getElementById('eulaExit');
+  if(!chk||!ok||!exit) return;
+  var q='';
+  try{ q=new URLSearchParams(location.search).get('eula')||''; }catch(e){}
+  var agreed=false;
+  try{ agreed=localStorage.getItem(KEY)==='1'; }catch(e){}
+  if(agreed||q==='off'){ if(mask.parentNode) mask.parentNode.removeChild(mask); return; }
+  document.body.classList.add('eula-on');
+  function sync(){ ok.disabled=!chk.checked; }
+  chk.addEventListener('change',sync);
+  // 车机 WebView 里点 label 的空白处不一定能触发原生 checkbox，补一次显式 toggle
+  chk.parentNode.addEventListener('click',function(e){
+    if(e.target!==chk){ e.preventDefault(); chk.checked=!chk.checked; sync(); }
+  });
+  sync();
+  ok.addEventListener('click',function(){
+    if(!chk.checked) return;
+    try{ localStorage.setItem(KEY,'1'); }catch(e){}
+    mask.classList.add('hide');
+    document.body.classList.remove('eula-on');
+    setTimeout(function(){ if(mask.parentNode) mask.parentNode.removeChild(mask); },260);
+  });
+  exit.addEventListener('click',function(){
+    // 车机上有原生桥 → 直接关掉应用；浏览器预览里没有，就提示一下
+    try{ if(window.SRScreen&&window.SRScreen.exitApp){ window.SRScreen.exitApp(); return; } }catch(e){}
+    exit.textContent='预览模式无法退出';
+    setTimeout(function(){ exit.textContent='退出'; },1600);
+  });
+})();
+</script>
 </body>
 </html>

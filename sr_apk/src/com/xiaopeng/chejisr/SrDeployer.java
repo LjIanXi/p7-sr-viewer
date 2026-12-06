@@ -41,6 +41,13 @@ public final class SrDeployer {
     public static final String P7BOOT_BAK = "p7assist/p7boot.sh.srbak";
     public static final String RC_LOCAL = "/etc/rc.d/rc.local";
 
+    /**
+     * 30510 对「执行 sh 脚本」可能只回合法帧头 + 空 stdout（实测 len=20）。
+     * srstop.sh 会把复查结论另写到 /data 根下这个文件，App 走 FTP 读回，
+     * 避免把「没查到进程数」误判成「确认有进程在跑」。
+     */
+    private static final String RESTORE_RESULT = ".sr_restore_result";
+
     public static final String ASSET_DIR = "sr_probe";
 
     /**
@@ -63,7 +70,7 @@ public final class SrDeployer {
     /** 投送清单（顺序敏感：srframe 依赖 srparse） */
     public static final String[] FILES = {
             "srparse.awk", "srframe.sh", "srstream.sh", "srboot.sh",
-            "srwatch.sh", "srbootinstall.sh", "srbootuninstall.sh",
+            "srwatch.sh", "srbootinstall.sh", "srbootuninstall.sh", "srstop.sh", "srkill.sh",
             // 事件驱动取数（P1 原型）：srmon.on 存在时 srboot 优先用这两个
             "srmon.awk", "srmon.sh",
             // 常驻取数（P2）：Go 交叉编译的 ARM 二进制 + 启动包装
@@ -115,7 +122,7 @@ public final class SrDeployer {
     // ---------------- 一键部署 ----------------
 
     public Result deploy(String host, int port, String user, String pass, int ftpMode,
-                         int recvPort, Sink sink) {
+                         int recvPort, boolean allowRc, Sink sink) {
         sink.log("仪表 FTP：" + host + ":" + port + "（账号 " + (user == null || user.isEmpty() ? "anonymous" : user) + "）");
 
         FtpClient ftp;
@@ -144,9 +151,17 @@ public final class SrDeployer {
             //    而且旧进程会继续往车机推帧，造成双份数据。
             Shell sh0 = pickShell(host, ctx, sink);
             if (sh0 != null) {
+                // 30510 对单条命令长度有限制，内联的 for/proc 循环（约 350 字符）会被截断。
+                // 改为：确保目录存在 → 投送 srkill.sh → 发一条 25 字符的命令执行它。
+                // 该脚本只杀进程不删文件（还原用的 srstop.sh 会删目录，部署时不能用）。
                 try {
-                    sh0.exec(killAllCmd() + "sleep 1");
-                    sink.log("已停止仪表上的旧取数进程");
+                    // mkdir -p 没有 stdout，30510 会回空帧；用 fire-and-forget，
+                    // 否则这里一抛异常会连带跳过后面的 srkill.sh（旧进程没被停）。
+                    sh0.execFireAndForget("mkdir -p " + LOCAL_DIR);
+                    ftp.put(REMOTE_DIR + "srkill.sh", assets.read("srkill.sh"));
+                    String so = sh0.exec("sh " + LOCAL_DIR + "/srkill.sh");
+                    int left = procKillLeft(so);
+                    sink.log("已停止仪表上的旧取数进程" + (left > 0 ? "（仍有 " + left + " 个残留）" : ""));
                 } catch (Exception e) {
                     sink.log("停旧进程失败（改用「先删后传」兜底）：" + e.getMessage());
                 }
@@ -196,81 +211,47 @@ public final class SrDeployer {
                 return new Result(false, "有 " + badFiles + " 个脚本回读校验不一致，部署中止", false);
             }
 
-            // 4) 拉起 + 装自启（复用前面已有的执行通道，不再重复探活）
+            // 4) 立即拉起（复用前面已有的执行通道，不再重复探活）；仪表端不写任何自启
             Shell sh = sh0;
             boolean mgmt = sh != null;
             boolean live = false;
-            boolean rcOk = false;
 
             if (mgmt) {
-                sink.log("执行通道 " + sh.name() + "，装自启并立即拉起 ...");
-                try {
-                    String out = sh.exec("sh " + LOCAL_DIR + "/srbootinstall.sh; echo SRINST_DONE");
-                    sink.log("装自启：" + oneLine(out));
-                    rcOk = out != null && out.contains("SRINST_DONE");
-                } catch (Exception e) {
-                    sink.log("装自启失败：" + e.getMessage());
-                }
+                sink.log("执行通道 " + sh.name() + "，立即拉起仪表端 ...");
+                // 仪表端不再装任何自启（不碰 p7boot.sh / rc.local），开机由车机侧 SrAutoStart 负责。
                 try {
                     // srboot 在 fwd 模式下会阻塞等 20 s 健康检查，放到后台跑，
                     // 否则 30510 的 15 s 超时会让这一步"假失败"。
-                    String out = sh.exec("setsid sh " + LOCAL_DIR + "/srboot.sh >"
-                            + LOCAL_DIR + "/log/boot.out 2>&1 < /dev/null & "
-                            + "sleep 4; " + procAuditCmd());
-                    sink.log("拉起返回：" + oneLine(out));
-                    live = out != null && out.contains("SRPROC_") && !out.contains("SRPROC_0");
-                    if (!live) sink.log("进程数为 0，可能在等 D-Bus（约 60s 内会自行重试）");
+                    // 短命令：srboot.sh 内部自己 setsid + 日志重定向，不需要在这拼重定向
+                    // 后台命令没有 stdout，空回显是正常的，不能当失败。
+                    String out = sh.execFireAndForget("sh " + LOCAL_DIR + "/srboot.sh &");
+                    sink.log(out != null && !out.trim().isEmpty()
+                            ? "拉起返回：" + oneLine(out)
+                            : "拉起命令已下发（后台命令无回显，属正常）");
+                    // 判定标准是"车机有没有收到仪表数据"，不是"进程在不在"：
+                    // srboot.sh 后台执行且不输出进程标记（以前拿 SRPROC_ 判，永远判成未拉起），
+                    // 而 srfwd 起来后要自检约 20 s 才开始推帧，所以这里最多等 25 s。
+                    live = SrReceiverService.waitForFrames(25000);
+                    if (live) {
+                        sink.log("已收到仪表数据，链路正常");
+                    } else {
+                        sink.log("已下发拉起命令，但 25 秒内未收到数据（srfwd 启动自检约 20 秒）；"
+                                + "可稍等或点「立即拉起」重试");
+                    }
                 } catch (Exception e) {
-                    sink.log("拉起失败：" + e.getMessage());
+                    sink.log("拉起命令下发失败：" + e.getMessage());
                 }
             } else {
-                sink.log("无命令执行通道（30510 与本地 adb 均不可用），自启改由 p7boot.sh 兜底，需重启仪表生效");
+                sink.log("无命令执行通道（30510 与本地 adb 均不可用）：脚本已投送，仪表重启后由车机侧自动拉起");
             }
 
-            // 4) p7boot.sh 兜底追加（30510 通了也追加：rc.local 万一没写成功还有它）
-            boolean bootOk = false;
-            if (boot != null) {
-                String txt = new String(boot, UTF8);
-                // 按整行精确比对，而不是"含 MARK 就跳过"：
-                // 老版本那行没有 >/dev/null 2>&1，只判 MARK 的话已经部署过的仪表
-                // 永远升不到新格式（30510 不通时 srbootinstall.sh 也跑不到，只有这条路）。
-                boolean upToDate = false;
-                for (String ln : txt.split("\n", -1)) {
-                    if (ln.trim().equals(BOOT_LINE.trim())) { upToDate = true; break; }
-                }
-                if (upToDate) {
-                    sink.log("p7boot.sh 自启入口已是最新，跳过");
-                    bootOk = true;
-                } else {
-                    String cleaned = stripAutostart(txt);      // 清掉旧版标记 / 旧格式行
-                    String nl = cleaned.endsWith("\n") ? "" : "\n";
-                    String appended = cleaned + nl + BOOT_LINE + "\n";
-                    try {
-                        ftp.put(P7BOOT, appended.getBytes(UTF8));
-                        sink.log(txt.contains(MARK)
-                                ? "已把 p7boot.sh 的旧自启行替换为新格式（兜底）"
-                                : "已追加 SR 自启入口到 p7boot.sh（兜底）");
-                        bootOk = true;
-                    } catch (IOException e) {
-                        sink.log("写 p7boot.sh 失败，回滚原文：" + e.getMessage());
-                        try {
-                            ftp.put(P7BOOT, boot);
-                            sink.log("已回滚 p7boot.sh 原文");
-                        } catch (IOException e2) {
-                            sink.log("回滚也失败，p7boot.sh 可能不完整：" + e2.getMessage());
-                        }
-                    }
-                }
-            }
+            // 4) 不再往仪表写任何自启入口（不碰 p7boot.sh / rc.local）。
+            //    开机拉起由车机侧 SrAutoStart 通过 30510 执行 /data/sr/srboot.sh 完成。
 
             // 5) 校验
             StringBuilder bad = new StringBuilder();
             for (String name : FILES) {
                 if (ftp.size(REMOTE_DIR + name) <= 0) bad.append(name).append(' ');
-            }
-            if (boot != null && bootOk) {
-                byte[] nb = ftp.get(P7BOOT);
-                if (nb == null || !new String(nb, UTF8).contains(MARK)) bad.append("p7boot.sh(未落盘) ");
             }
             if (bad.length() > 0) {
                 return new Result(false, "校验未通过：" + bad.toString().trim(), false);
@@ -281,11 +262,12 @@ public final class SrDeployer {
             ftp.close();
             String summary;
             if (live) {
-                summary = "部署完成，链路已立即拉起（自启：" + (rcOk ? "rc.local" : "p7boot.sh") + "）";
+                summary = "部署完成，已拉起并收到仪表数据（开机由车机侧自动拉起仪表端）";
             } else if (mgmt) {
-                summary = "部署完成，已执行拉起但未见进程（可能仍在等 D-Bus），重启仪表可兜底";
+                summary = "部署完成，已执行拉起但尚未收到数据（srfwd 自检约 20 秒）；"
+                        + "可稍等或点「立即拉起」，仪表重启后车机会自动再拉起";
             } else {
-                summary = "部署完成，需重启仪表生效";
+                summary = "部署完成；仪表重启后由车机侧自动拉起，也可在部署页点「立即拉起」";
             }
             return new Result(true, summary, !live);
 
@@ -308,40 +290,125 @@ public final class SrDeployer {
             return new Result(false, "连接仪表 FTP 失败：" + e.getMessage(), false);
         }
         try {
-            Shell sh = pickShell(host, ctx, sink);
-            boolean mgmt = sh != null;
+            // 还原前先校验通道：30510 通了才走完整还原流程。
+            // 没有通道时**不做任何删除**——半删是最糟的状态：文件没了、进程还在跑、
+            // 自启行没清，用户以为还原完了，实际下次开机照旧。
+            IcRpc rpc0 = new IcRpc(host);
+            String mgmtState = rpc0.probeDetail();
+            sink.log("还原前校验 30510：" + mgmtState);
+            // 只认 30510：不通就中止，不退到本地 adb。
+            // 理由——还原是"拆东西"，必须走和部署完全同一条通道（同一身份、同一路径），
+            // 换通道意味着可能有它看不到/删不到的位置，留下不一致的状态。
+            Shell sh = null;
+            if ("可用".equals(mgmtState)) {
+                sh = rpcShell(rpc0);
+            }
+            if (sh == null) {
+                String msg = "还原前校验失败：仪表管理通道 30510 不可用（" + mgmtState + "）。"
+                        + "为避免只删一半导致状态不一致，本次未做任何改动。"
+                        + "请确认仪表 IP、网络与 30510 端口后重试。";
+                sink.log(msg);
+                return new Result(false, msg, false);
+            }
             boolean stopped = false;
+            int leftProc = -1;   // 复查到的残留进程数；-1 = 根本没查到，不等于「有进程」
+            int rcLeft = -1;     // rc.local 里剩余的自启行数（-1 = 未知）
+            boolean rcByFallback = false;
 
-            if (mgmt) {
+            {
                 sink.log("执行通道 " + sh.name() + "，停进程 + 卸自启 ...");
                 try {
-                    // 先卸自启（否则 p7watch 类看门狗会把它拉回来），再停进程，最后删目录。
-                    // 停进程必须用 killAllCmd（扫 /proc 精确匹配）：
-                    // ps | grep 路径在仪表上永远匹配不到，以前就是这里漏杀，导致
-                    // 还原后 srfwd 仍在后台往车机推数据。
-                    String out = sh.exec("sh " + LOCAL_DIR + "/srbootuninstall.sh >/dev/null 2>&1; "
-                            + killAllCmd() + "sleep 1; " + rmAllCmd() + "; "
-                            + "if [ -f " + LOCAL_DIR + "/srstream.sh ]; then echo SR_STILL; else echo SR_GONE; fi; "
-                            + procAuditCmd());
-                    sink.log("还原返回：" + oneLine(out));
-                    boolean filesGone = out != null && out.contains("SR_GONE");
-                    int leftProc = procCount(out);
+                    // 先卸自启（否则看门狗类自启会把它拉回来），再停进程，最后删目录。
+                    // 停进程/删文件/复查全部写在 srstop.sh 里（内部扫 /proc 精确匹配路径，
+                    // ps | grep 路径在仪表上匹配不到，以前就漏杀过）。
+                    // 只认 30510 ⇒ 停止逻辑必须先落成脚本（长命令会被截断）。
+                    // 传不上去就直接中止，绝不允许退回到"发一长串命令"那条路：
+                    // 截断后的半条命令可能杀掉一部分进程、删掉一部分文件，比不还原更糟。
+                    // 先清掉上次可能留下的结果文件，避免轮询读到过期结论。
+                    ftp.delete(RESTORE_RESULT);
+                    ftp.put(REMOTE_DIR + "srstop.sh", assets.read("srstop.sh"));
+
+                    // 旧版部署可能在 rc.local / p7boot.sh 里写过自启行，
+                    // 必须先把卸载脚本也传上去并执行（新版部署不再写自启，但升级用户要能清干净）。
+                    boolean uninstallConfirmed = false;
+                    try {
+                        ftp.put(REMOTE_DIR + "srbootuninstall.sh",
+                                assets.read("srbootuninstall.sh"));
+                        try {
+                            String uo = sh.exec("sh " + LOCAL_DIR + "/srbootuninstall.sh");
+                            sink.log("清旧版自启：" + oneLine(uo));
+                            rcLeft = bootMarkLeft(uo, "rc");
+                            uninstallConfirmed = uo != null && uo.contains("SRUNINST_OK");
+                        } catch (Exception e) {
+                            sink.log("清旧版自启未拿到回显（改用兜底删行）：" + e.getMessage());
+                        }
+                    } catch (IOException e) {
+                        sink.log("上传自启卸载脚本失败（改用兜底删行）：" + e.getMessage());
+                    }
+                    // 上传失败、或上传成功但 30510 只回空帧，都要兜底删行。
+                    // 以前只在「上传失败」时兜底，遇到空响应就漏掉 rc.local 那一行。
+                    if (!uninstallConfirmed) {
+                        // FTP 写不进（只读/权限）或脚本执行没确认：用短命令直接删行兜底。
+                        // （只删含 srboot.sh 的行，不碰其它内容；sed 整行删除不会破坏语法）
+                        rcByFallback = true;
+                        // 三条合成一条：分开执行时若第一条因空响应抛异常，
+                        // "remount ro" 就永远不会跑，系统分区会一直留在 rw 状态。
+                        try {
+                            // sed / mount 都没有 stdout，空回显是正常的
+                            sh.execFireAndForget("mount -o remount,rw /;sed -i '/srboot[.]sh/d' " + RC_LOCAL
+                                    + ";mount -o remount,ro /;sync");
+                            sink.log("已用兜底命令清理 rc.local");
+                        } catch (Exception e) {
+                            sink.log("兜底清理 rc.local 失败：" + e.getMessage());
+                        }
+                        try {
+                            sh.execFireAndForget("sed -i '/srboot[.]sh/d' /data/p7assist/p7boot.sh");
+                            sink.log("已用兜底命令清理 p7boot.sh");
+                        } catch (Exception e) {
+                            sink.log("兜底清理 p7boot.sh 失败：" + e.getMessage());
+                        }
+                    }
+
+                    // 30510 对「执行 sh 脚本」可能只回合法帧头 + 空 stdout（实测 len=20）。
+                    // 空响应不代表命令没执行，所以不据此判定失败，改由结果文件复查。
+                    String verdict = null;
+                    try {
+                        verdict = sh.exec("sh " + LOCAL_DIR + "/srstop.sh");
+                        sink.log("还原返回：" + oneLine(verdict));
+                    } catch (Exception e) {
+                        sink.log("停进程命令未拿到回显（改走结果文件复查）：" + e.getMessage());
+                    }
+                    if (verdict == null || procCount(verdict) < 0) {
+                        String fromFile = pollRestoreResult(ftp, 8000);
+                        if (fromFile != null) {
+                            verdict = fromFile;
+                            sink.log("已从结果文件读回复查结论：" + oneLine(verdict));
+                        } else {
+                            sink.log("结果文件也未取到：无法确认仪表侧进程状态，需重启仪表后检测");
+                        }
+                    }
+                    try {
+                        ftp.delete(RESTORE_RESULT);
+                    } catch (IOException ignored) {
+                    }
+
+                    boolean filesGone = verdict != null && verdict.contains("SR_GONE");
+                    leftProc = procCount(verdict);
                     if (leftProc > 0) {
-                        sink.log("警告：仍有 " + leftProc + " 个取数进程未退出，再杀一次 ...");
-                        String again = sh.exec(killAllCmd() + "sleep 1; " + procAuditCmd());
-                        sink.log("复检：" + oneLine(again));
-                        leftProc = procCount(again);
+                        // 不再发长命令复杀：30510 对命令长度有限制，长命令会被截断。
+                        // srstop.sh 内部已 sleep 1 复查并输出 SRPROC_n，这个数就是结论。
+                        sink.log("警告：仍有 " + leftProc + " 个取数进程未退出，请重启仪表使其停止");
                     }
                     stopped = filesGone && leftProc == 0;
                     if (!stopped) {
-                        sink.log("还原不完全：文件" + (filesGone ? "已删" : "残留")
-                                + "，进程残留 " + (leftProc < 0 ? "未知" : leftProc) + " 个");
+                        sink.log(leftProc >= 0
+                                ? "还原不完全：文件" + (filesGone ? "已删" : "残留")
+                                        + "，进程残留 " + leftProc + " 个"
+                                : "文件清理已完成，但未能确认仪表侧进程状态（不等于进程仍在跑）");
                     }
                 } catch (Exception e) {
-                    sink.log("停进程失败（不影响文件还原）：" + e.getMessage());
+                    sink.log("停进程阶段异常（不影响文件还原）：" + e.getMessage());
                 }
-            } else {
-                sink.log("无命令执行通道，只能删文件；已跑起来的进程要等重启才停");
             }
 
             // 还原 p7boot.sh：只删自己加的两行，不动其他内容
@@ -372,10 +439,16 @@ public final class SrDeployer {
                 if (ftp.delete(REMOTE_DIR + name)) del++;
             }
             sink.log("已删除脚本 " + del + "/" + FILES.length + " 个");
-            // 端口配置与探针残留
+            // 端口配置与探针残留（新旧两处都扫）
             ftp.delete(REMOTE_DIR + "port");
             ftp.delete(REMOTE_DIR + ".wtest");
-            // 清掉旧版残留（早期部署在 p7assist/probe/）
+            ftp.delete("p7assist/probe/port");
+            ftp.delete("p7assist/probe/.wtest");
+            ftp.delete("p7assist/probe/srmon.on");
+            ftp.delete(REMOTE_DIR + "srmon.on");
+            // 安装时留的 p7boot.sh 整文件备份
+            ftp.delete(P7BOOT_BAK);
+            // 清掉旧版残留（早期部署在 p7assist/probe/），含当时的零碎状态文件
             for (String name : FILES) {
                 ftp.delete("p7assist/probe/" + name);
             }
@@ -388,13 +461,26 @@ public final class SrDeployer {
             if (left.length() > 0) {
                 return new Result(false, "仍有文件残留：" + left.toString().trim(), true);
             }
-            if (mgmt && !stopped) {
-                return new Result(false, "文件已删，但仪表侧仍有取数进程在跑，请重启仪表后确认", true);
+            if (!stopped) {
+                // 只有真的查到残留进程才报失败；没拿到结论时不再标红为「失败」。
+                // 旧版把 stopped=false 一律写成「仍有取数进程在跑」，是没有证据的断言。
+                if (leftProc > 0) {
+                    return new Result(false,
+                            "文件已清空、自启已移除，但仪表侧仍有 " + leftProc
+                                    + " 个取数进程在跑，请重启仪表后确认", true);
+                }
+                return new Result(true,
+                        "文件已清空、自启已移除；30510 未回传执行结果，无法确认仪表侧进程状态，"
+                                + "请重启仪表后点「检测状态」确认", true);
             }
-            return new Result(true,
-                    stopped ? "还原完成：文件已清空、进程已停止、自启已移除"
-                            : "还原完成：文件已清空（不会再自启）；已运行的进程需重启仪表才停",
-                    !stopped);
+            // rc.local 的清理结果要进结论：这条是"开机能不能干净"的关键，
+            // 以前只打一行日志，用户看到"还原完成"其实 rc.local 里那行还在。
+            String rcTail = "";
+            if (rcByFallback) rcTail = "；rc.local/p7boot.sh 用兜底命令删行，未做语法校验，建议重启前确认";
+            if (rcLeft > 0) {
+                rcTail = "；rc.local 仍有 " + rcLeft + " 行自启残留（该行以 [ -f ] 开头，脚本已删则不会执行）";
+            }
+            return new Result(true, "还原完成：文件已清空、进程已停止、自启已移除" + rcTail, false);
 
         } catch (IOException e) {
             sink.log("失败：" + e.getMessage());
@@ -435,35 +521,23 @@ public final class SrDeployer {
             Shell sh = null;
             if ("可用".equals(mgmt)) {
                 sh = rpcShell(rpc);
-            } else if (LocalAdb.connected()) {
+            } else if (AdbShell.connected()) {
                 // 已经授权过就直接用，不在状态检测里触发新的授权弹框
                 sh = adbShell();
-                mgmt = "不可用（走本地 adb）";
+                mgmt = "不可用（本地 adb 已授权，但还原只认 30510）";
             }
-            if (sh != null) {
-                try {
-                    String out = sh.exec("grep -c '" + LOCAL_DIR + "/srboot.sh' " + RC_LOCAL + " 2>/dev/null");
-                    String n = lastIntLine(out);
-                    rcState = (n != null && !"0".equals(n)) ? "已装" : "未装";
-                } catch (Exception e) {
-                    rcState = "读取失败";
-                }
-            }
-
-            boolean rcInstalled = "已装".equals(rcState);
-            boolean auto = bootMark || rcInstalled;
-            // 自启有两条路：rc.local（系统级）和 p7boot.sh（仪表助手级）。
-            // 只要有一条在，重启就能起来；以前把两者混着报成"自启 rc.local 未装"，
-            // 看起来像没装自启，其实 p7boot 那条是好的。
+            // rc.local 不再写入，也不再 grep 系统文件（那条命令对 30510 偏长，容易被截断）。
+            rcState = "车机侧拉起";
+            // 自启方式已经改为：车机开机后通过 30510 执行 /data/sr/srboot.sh。
+            // 仪表端不再需要任何启动入口；bootMark 只可能是旧版本残留，提示用户还原时清理。
             String autoTxt;
-            if (bootMark && rcInstalled) autoTxt = "已装（rc.local+p7boot）";
-            else if (bootMark) autoTxt = "已装（p7boot）";
-            else if (rcInstalled) autoTxt = "已装（rc.local）";
-            else if ("未知".equals(rcState) || "读取失败".equals(rcState)) autoTxt = rcState + "（无法确认）";
-            else autoTxt = "未装";
+            if (bootMark) autoTxt = "旧版残留（p7boot 里还有自启行，还原时会清理）";
+            else autoTxt = "车机侧拉起（不写仪表启动文件）";
+            // 只按"脚本在位数量"判定。之前这里挂了个恒真的 auto 变量，
+            // 导致全新未部署的仪表显示成"部分部署"，容易让人以为上次还原没清干净。
             String state;
-            if (present == FILES.length && auto) state = "已部署";
-            else if (present == 0 && !auto) state = "未部署";
+            if (present == FILES.length) state = "已部署";
+            else if (present == 0) state = "未部署";
             else state = "部分部署";
             return state + "｜脚本 " + present + "/" + FILES.length
                     + "｜自启 " + autoTxt
@@ -483,6 +557,12 @@ public final class SrDeployer {
         String name();
 
         String exec(String cmd) throws Exception;
+
+        /**
+         * 无 stdout 的命令（`sh xxx.sh &`、`sed -i`、`mkdir -p`）专用。
+         * 30510 的回包就是命令 stdout，这类命令空回显是正常的，不能当失败。
+         */
+        String execFireAndForget(String cmd) throws Exception;
     }
 
     private Shell rpcShell(final IcRpc rpc) {
@@ -496,9 +576,16 @@ public final class SrDeployer {
             public String exec(String cmd) throws Exception {
                 return rpc.exec(cmd);
             }
+
+            @Override
+            public String execFireAndForget(String cmd) throws Exception {
+                return rpc.execFireAndForget(cmd);
+            }
         };
     }
 
+    /** adbShell() 不在 pickShell 的作用域里，用它把 ctx 带过去 */
+    private Context ctxRef;
     private Shell adbShell() {
         return new Shell() {
             @Override
@@ -508,7 +595,17 @@ public final class SrDeployer {
 
             @Override
             public String exec(String cmd) throws Exception {
-                return LocalAdb.exec(cmd, 20000);
+                // 统一走 AdbShell（AdbClient 与仪表助手同源），不再用另一套 LocalAdb，
+                // 否则两套各自连 adbd、各带一把钥匙，公钥冷却还会互相踩。
+                String out = AdbShell.exec(ctxRef, cmd, 20000);
+                if (out == null) throw new Exception("本地 adb 执行失败：" + AdbShell.state());
+                return out;
+            }
+
+            @Override
+            public String execFireAndForget(String cmd) throws Exception {
+                // 本地 adb 本来就不会因「命令没输出」抛异常，直接复用即可
+                return exec(cmd);
             }
         };
     }
@@ -520,14 +617,15 @@ public final class SrDeployer {
      * 本地 adb 只在 ctx 可用时尝试；测试环境 ctx 为 null 会跳过。
      */
     private Shell pickShell(String host, Context ctx, Sink sink) {
+        ctxRef = ctx != null ? ctx : this.ctx;
         IcRpc rpc = new IcRpc(host);
         if (rpc.probe()) {
             sink.log("执行通道：30510 直连可用");
             return rpcShell(rpc);
         }
         sink.log("30510 不可用（" + rpc.probeDetail() + "）");
-        if (LocalAdb.connected()) {
-            sink.log("执行通道：本地 adb（" + LocalAdb.state() + "）");
+        if (AdbShell.connected()) {
+            sink.log("执行通道：本地 adb（" + AdbShell.state() + "）");
             return adbShell();
         }
         // 不在这里触发授权：等用户点屏幕可能要 3 分钟，会把部署流程卡死，
@@ -672,6 +770,24 @@ public final class SrDeployer {
                 + LOCAL_DIR + "/srfwd.sh|" + LOCAL_DIR + "/srwatch.sh";
     }
 
+    /** 帧到达判定已统一到 SrReceiverService.waitForFrames()（部署/开机拉起/立即拉起共用） */
+
+    /** 从 srbootuninstall.sh 的 "VERIFY rc=n pb=n" 里取某个计数，拿不到返回 -1 */
+    static int bootMarkLeft(String out, String key) {
+        if (out == null) return -1;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\\b" + key + "=(\\d+)").matcher(out);
+        return m.find() ? Integer.parseInt(m.group(1)) : -1;
+    }
+
+    /** 从 srkill.sh 输出里解析 SRKILL_<n>，拿不到返回 -1 */
+    static int procKillLeft(String out) {
+        if (out == null) return -1;
+        java.util.regex.Matcher m =
+                java.util.regex.Pattern.compile("SRKILL_(\\d+)").matcher(out);
+        return m.find() ? Integer.parseInt(m.group(1)) : -1;
+    }
+
     /** 从命令输出里解析 SRPROC_<n>，拿不到返回 -1 */
     static int procCount(String out) {
         if (out == null) return -1;
@@ -680,8 +796,38 @@ public final class SrDeployer {
         return m.find() ? Integer.parseInt(m.group(1)) : -1;
     }
 
+    /**
+     * 30510 对「执行 sh 脚本」有时只回合法帧头 + 空 stdout（实测 len=20）。
+     * srstop.sh 会把复查结论另写到 /data/.sr_restore_result，这里通过 FTP 轮询读回，
+     * 避免把「没查到进程数」误判成「确认有进程在跑」。返回 null 表示确实无法确认。
+     */
+    private static String pollRestoreResult(FtpClient ftp, long timeoutMs) {
+        long t0 = System.currentTimeMillis();
+        while (System.currentTimeMillis() - t0 < timeoutMs) {
+            try {
+                // 先用 SIZE 判定存在，避免每次轮询都白开一条数据连接。
+                if (ftp.size(RESTORE_RESULT) >= 0) {
+                    byte[] b = ftp.get(RESTORE_RESULT);
+                    if (b != null && b.length > 0) {
+                        String s = new String(b, UTF8);
+                        // SRSTOP_DONE 保证不是写到一半的文件。
+                        if (s.contains("SRSTOP_DONE") && s.contains("SRPROC_")) return s;
+                    }
+                }
+            } catch (IOException ignored) {
+            }
+            try {
+                Thread.sleep(400);
+            } catch (InterruptedException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     static String rmAllCmd() {
         StringBuilder b = new StringBuilder("rm -f " + LOCAL_DIR + "/.wtest " + LOCAL_DIR + "/port "
+                + LOCAL_DIR + "/srmon.on "
                 + LOCAL_DIR + "/.g.* " + LOCAL_DIR + "/.dbus_env "
                 + LOCAL_DIR + "/srfwd.pid " + LOCAL_DIR + "/srfwd_sh.pid " + LOCAL_DIR + "/srwatch.pid");
         for (String name : FILES) b.append(' ').append(LOCAL_DIR).append('/').append(name);

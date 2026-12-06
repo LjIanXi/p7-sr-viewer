@@ -73,7 +73,7 @@ sed "s|from 'three'|from '../../../build/three.module.js'|g" \
 # 只打实际被 sr_live.html 引用的文件。models/ 目录下还有早期的试验素材
 # （kenney_* / polypizza_* / matrix_*.obj），全拷会让 APK 从 1.5 MB 涨到 2.2 MB。
 # bicycle.glb 已不再引用：type 5（自行车槽位）改用 motorcycle.glb。
-MODELS="car_sedan.glb bus.glb truck.glb motorcycle.glb tricycle.glb pedestrian.glb cone.glb"
+MODELS="car_sedan.glb bus.glb truck.glb motorcycle.glb tricycle.glb pedestrian.glb cone.glb xpeng_p7.glb"
 mkdir -p build/assets/models
 for m in $MODELS; do
   if [ -f "$SR/models/$m" ]; then
@@ -123,7 +123,7 @@ fi
     -I "$AJAR" \
     --manifest AndroidManifest.xml \
     --min-sdk-version 28 --target-sdk-version 28 \
-    --version-code 82 --version-name "1.6.47" \
+    --version-code 211 --version-name "1.10.98" \
     --java build/gen \
     build/compiled/res.zip
 
@@ -153,11 +153,11 @@ mkdir -p dist
 "$BT/apksigner.bat" sign \
     --key "$TOOLS/testkey/testkey.pk8" \
     --cert "$TOOLS/testkey/testkey.x509.pem" \
-    --out "dist/SRViewer_v1.6.47.apk" \
+    --out "dist/SRViewer_v1.10.98.apk" \
     build/apk/aligned.apk
 
 echo ""
 echo "== 产物"
-ls -la "dist/SRViewer_v1.6.47.apk"
+ls -la "dist/SRViewer_v1.10.98.apk"
 echo "== assets 清单"
 find build/assets -type f | sed 's|build/assets/|  |' | sort

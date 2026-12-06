@@ -36,6 +36,23 @@ ensure_nl() {
     fi
 }
 
+# 写入后语法自检：截断/编码错乱会让 rc.local 之类的启动脚本变成半行，
+# 开机时执行到坏行就中断，排在后面的自启项（含仪表主程序）全都不启动。
+# 这里用 sh -n 做纯语法检查，失败立刻用 .srbak 回滚，宁可自启不生效也不能写坏原文件。
+syntax_guard() {
+    f="$1"
+    if sh -n "$f" >/dev/null 2>&1; then
+        return 0
+    fi
+    echo "$f: 语法校验失败，尝试回滚"
+    if [ -f "$f.srbak" ]; then
+        cp -f "$f.srbak" "$f" 2>/dev/null && echo "$f: 已回滚到 .srbak" || echo "$f: 回滚失败，请人工检查"
+    else
+        echo "$f: 无备份可回滚，请人工检查"
+    fi
+    return 1
+}
+
 append_line() {
     f="$1"
     [ -f "$f" ] || return 0
@@ -47,7 +64,7 @@ append_line() {
             echo "$f: already up to date"
             return 0
         fi
-        cp -f "$f" "$f.bak.$(date +%s)" 2>/dev/null
+        cp -f "$f" "$f.srbak" 2>/dev/null   # 固定名备份，覆盖式，卸载时一并删除
         if grep -vF "$KEY" "$f" > "$f.srtmp" 2>/dev/null; then
             mv -f "$f.srtmp" "$f"
             echo "$f: old line replaced"
@@ -57,7 +74,7 @@ append_line() {
             return 1
         fi
     else
-        cp -f "$f" "$f.bak.$(date +%s)" 2>/dev/null
+        cp -f "$f" "$f.srbak" 2>/dev/null   # 固定名备份，覆盖式，卸载时一并删除
     fi
 
     # 文件末尾没有换行时先补一个，避免新行拼到上一条命令后面
@@ -65,6 +82,11 @@ append_line() {
     printf '%s\n' "$LINE" >> "$f"
 
     if grep -qxF "$LINE" "$f" 2>/dev/null; then
+        # 写完先过语法关；不过就回滚，绝不让原文件停在半损坏状态
+        if ! syntax_guard "$f"; then
+            echo "$f: 已回滚（自启未安装）"
+            return 1
+        fi
         # 追加在末尾之后不执行的情况：上游在结尾写了 exit
         if grep -qE '^[[:space:]]*exit([[:space:]]|$)' "$f" 2>/dev/null; then
             echo "$f: appended (WARN 文件内含 exit，若其位于本行之前则不会执行)"
@@ -77,21 +99,34 @@ append_line() {
     return 1
 }
 
-# 1) p7boot.sh（文档指定路径）
+# 1) p7boot.sh（首选：只往助手自己的启动链追加一行，零系统侵入）
+INSTALLED=0
 if [ -f "$PB" ]; then
-    append_line "$PB"
+    append_line "$PB" && INSTALLED=1
 else
     echo "p7boot: not found (仪表助手未安装)"
 fi
 
-# 2) rc.local 兜底：仅当 p7boot.sh 不存在（没有别的自启链可寄生）
-if [ ! -f "$PB" ] && [ -f "$RC" ]; then
+# 2) rc.local：**默认不写**，只有显式传 SR_ALLOW_RC=1 才碰系统分区。
+#    写 rc.local 需要 remount rw，一旦写入被打断就可能留下半行、导致开机中断
+#    （已有车友因此仪表黑屏）。需要的人在设置里显式打开。
+if [ ! -f "$PB" ] && [ "${SR_ALLOW_RC:-0}" = "1" ] && [ -f "$RC" ]; then
     mount -o remount,rw / 2>/dev/null
-    append_line "$RC"
+    # 中途被打断（进程被杀/掉电/网络断）时也必须把根分区恢复只读，
+    # 否则分区停在 rw 上，开机校验/挂载可能失败。
+    trap 'mount -o remount,ro / 2>/dev/null; sync' EXIT INT TERM
+    append_line "$RC" && INSTALLED=1
     sync
     mount -o remount,ro / 2>/dev/null
+    trap - EXIT INT TERM
+elif [ ! -f "$PB" ]; then
+    echo "rc.local: 已禁用（SR_ALLOW_RC != 1），本次不装自启"
 fi
 
 sync
 echo "VERIFY: count=$(grep -c "$KEY" "$PB" 2>/dev/null)"
-echo "SRINST_OK"
+if [ "$INSTALLED" = "1" ]; then
+    echo "SRINST_OK"
+else
+    echo "SRINST_NONE"
+fi

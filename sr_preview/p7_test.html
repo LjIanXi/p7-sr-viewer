@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#1a1f26;overflow:hidden}canvas{display:block}</style></head>
+<body>
+<script type="importmap">
+{"imports":{"three":"./vendor/package/build/three.module.js","three/addons/":"./vendor/package/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(1); renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x1a1f26);
+scene.add(new THREE.HemisphereLight(0xffffff,0x445566,2.0));
+const d=new THREE.DirectionalLight(0xffffff,2.4); d.position.set(6,10,8); scene.add(d);
+const d2=new THREE.DirectionalLight(0xaaccff,0.8); d2.position.set(-8,6,-6); scene.add(d2);
+
+const camera=new THREE.PerspectiveCamera(35,innerWidth/innerHeight,0.1,200);
+const grid=new THREE.GridHelper(12,24,0x445566,0x2a3440); scene.add(grid);
+
+new GLTFLoader().load('./p7model/scene.gltf', g=>{
+  const root=g.scene;
+  const box=new THREE.Box3().setFromObject(root);
+  const size=box.getSize(new THREE.Vector3());
+  const ctr=box.getCenter(new THREE.Vector3());
+  window.__INFO={size:[size.x,size.y,size.z],center:[ctr.x,ctr.y,ctr.z]};
+
+  // 统计可见网格
+  let meshes=0, tri=0; const names=[];
+  root.traverse(o=>{
+    if(o.isMesh){ meshes++; names.push(o.name||'(unnamed)'); if(o.geometry.index) tri+=o.geometry.index.count/3; }
+  });
+  window.__INFO.meshes=meshes; window.__INFO.tris=Math.round(tri); window.__INFO.names=names.slice(0,40);
+
+  // 摆正：让车落在网格上、车头朝 +Z
+  root.position.y-=box.min.y;
+  root.position.x-=ctr.x; root.position.z-=ctr.z;
+  scene.add(root);
+
+  // 3/4 视角
+  const dist=Math.max(size.x,size.z)*1.5;
+  camera.position.set(dist*0.75, size.y*1.5, dist*0.75);
+  camera.lookAt(0,size.y*0.4,0);
+  window.__READY=true;
+}, undefined, e=>{ window.__ERR=String(e); });
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+(function loop(){ requestAnimationFrame(loop); renderer.render(scene,camera); })();
+</script>
+</body></html>
