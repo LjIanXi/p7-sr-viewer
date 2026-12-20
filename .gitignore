@@ -65,6 +65,7 @@ matrix_assets/
 *.log
 *.tmp
 _check.mjs
+_same.cjs
 # 临时调试截图/中间产物（_ 前缀）
 _*.png
 _*.dex
@@ -80,3 +81,15 @@ sr_apk/.bak_oldadb/
 Thumbs.db
 desktop.ini
 sr_preview/p7model/
+
+# ===== 临时调试产物（截图/预览/浏览器 profile，不入库）=====
+sr_preview/_*/
+sr_preview/p7_*.html
+sr_preview/godview.html
+sr_preview/assets/
+*.miora
+
+# ===== demo/调研产物（体积大，不入库）=====
+demo_fisheye/
+searched-images/
+P7_自车车模.zip

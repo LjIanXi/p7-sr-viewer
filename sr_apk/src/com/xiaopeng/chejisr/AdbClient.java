@@ -70,7 +70,7 @@ public final class AdbClient {
     private final RSAPublicKey pub;
     private final String keyName;
 
-    private Socket sock;
+    private volatile Socket sock;
     private InputStream in;
     private OutputStream out;
     private int nextLocal = 1;
@@ -83,10 +83,14 @@ public final class AdbClient {
         this.keyName = keyName;
     }
 
-    public synchronized boolean isConnected() {
+    public boolean isConnected() {
+        // ⚠ 不能 synchronized：shell() 也是 synchronized(this)，导航每 0.2s 持锁约 0.3s，
+        // 这里一锁就被挡住几十~几百 ms —— getLocation()→adbOk()→connected() 每 800ms 调一次，
+        // 现实模式拖动就会"时不时卡一下"。sock 是 volatile 快照，无锁读即可。
         // socket.isConnected() 在**对端**关闭后仍返回 true：只看它会把死连接
         // 反复交给 shell()/read()，表现为命令全超时、CPU 空烧。
-        return !dead && sock != null && sock.isConnected() && !sock.isClosed();
+        Socket s = sock;
+        return !dead && s != null && s.isConnected() && !s.isClosed();
     }
 
     /**

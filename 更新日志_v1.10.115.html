@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SRViewer v1.10.115 更新日志</title>
+<style>
+  :root{--bg:#0f151d;--card:#18212c;--line:#2b3a49;--txt:#e4edf5;--sub:#93a8bd;--accent:#4ea3ff;--ok:#59d19a;--warn:#ffb454}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+  .wrap{max-width:860px;margin:0 auto;padding:48px 24px 80px}
+  header{border-bottom:1px solid var(--line);padding-bottom:28px;margin-bottom:28px}
+  .tag{display:inline-block;font-size:12px;color:var(--accent);border:1px solid var(--accent);border-radius:20px;padding:3px 12px;margin-bottom:14px}
+  h1{font-size:30px;margin:0 0 10px;letter-spacing:.5px}
+  .meta{color:var(--sub);font-size:13.5px}
+  .meta b{color:var(--txt);font-weight:600}
+  .tldr{background:linear-gradient(135deg,#1b3a5c,#18212c);border:1px solid #2f5b86;border-radius:12px;padding:18px 22px;margin-top:22px}
+  .tldr h2{font-size:14px;color:var(--accent);margin:0 0 8px}
+  .tldr p{margin:0;color:#d4e4f4;font-size:14px}
+  .sec{margin:32px 0}
+  .sec h2{font-size:17px;margin:0 0 14px;display:flex;align-items:center;gap:10px}
+  .sec h2::before{content:'';width:4px;height:17px;background:var(--accent);border-radius:2px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin-bottom:10px}
+  .card h3{margin:0 0 6px;font-size:14.5px;color:#fff}
+  .card p{margin:0;color:var(--sub);font-size:13.5px}
+  .new{font-size:10.5px;color:var(--ok);border:1px solid var(--ok);border-radius:5px;padding:1px 6px;margin-left:8px;vertical-align:1px}
+  .fix{font-size:10.5px;color:var(--warn);border:1px solid var(--warn);border-radius:5px;padding:1px 6px;margin-left:8px;vertical-align:1px}
+  .note{background:#1e2935;border-left:3px solid var(--warn);border-radius:8px;padding:14px 18px;color:var(--sub);font-size:13.5px;margin-top:12px}
+  .note b{color:var(--warn)}
+  footer{margin-top:48px;padding-top:20px;border-top:1px solid var(--line);color:var(--sub);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <span class="tag">版本更新</span>
+  <h1>SRViewer v1.10.115</h1>
+  <div class="meta">版本码 <b>228</b> · 安装包 <b>SRViewer_v1.10.115.apk</b> · 适用于小鹏 P7 车机 SR 投屏</div>
+  <div class="tldr">
+    <h2>一句话速览</h2>
+    <p>对象车的车头朝向更准了；天气和昼夜实景联动；太阳、影子、星星随车头方向转；定位问题一眼可查、一键可修。</p>
+  </div>
+</header>
+
+<div class="sec">
+  <h2>对象车朝向预测</h2>
+  <div class="card"><h3>目标车车头朝向反推 <span class="new">新增</span></h3>
+    <p>仪表下发的目标车 angle 字段恒为 0，改为用目标自己的多帧运动轨迹差分反推航向：绝对速度 = 相对速度 + 自车速度，取 atan2 得出车头角。对向车、变道车、横穿车都能给出正确朝向，不再一律按车道曲率摆正。</p></div>
+  <div class="card"><h3>朝向取值优先级 <span class="new">新增</span></h3>
+    <p>每辆目标车的车头朝向按「仪表 angle &gt; 轨迹差分 &gt; 车道曲率」三级回退；轨迹样本不足或不可信时自动退回车道曲率。</p></div>
+  <div class="card"><h3>抖动与跳变抑制 <span class="new">新增</span></h3>
+    <p>位移过小或原地抖动不采样、单帧跳变过大视为目标槽位复用并清空历史、速度与样本不足不出角度、横穿车仅自车低速时采纳；最终角度再经每车独立 EMA 平滑，车头不会突然抽动。</p></div>
+  <div class="card"><h3>自车横移扣除 <span class="new">新增</span></h3>
+    <p>从目标横向速度里扣掉由车道线漂移反推的自车横移，避免自车变道时把旁边的车误判成在变道。</p></div>
+</div>
+
+<div class="sec">
+  <h2>定位与朝向</h2>
+  <div class="card"><h3>车机 GPS 真实定位 <span class="new">新增</span></h3>
+    <p>天气不再依赖浏览器 IP 定位，优先取车机 GPS 经纬度。首次自动通过本地 adb 授权 FINE / COARSE / BACKGROUND 权限，取不到才退回 IP 定位。</p></div>
+  <div class="card"><h3>双源车头朝向 <span class="new">新增</span></h3>
+    <p>行驶中取 GPS 航向，静止时用加速度计 + 磁力计指南针兜底。航向经低通平滑，跨 0°/360° 走最短弧，不会在正北附近跳变。</p></div>
+  <div class="card"><h3>太阳与阴影随车头转动 <span class="new">新增</span></h3>
+    <p>太阳方位与阴影方向改用「相对车头方位」计算。朝西时傍晚太阳在前方、阴影拖向车后；朝东时太阳转到车后、阴影落在车前。</p></div>
+  <div class="card"><h3>星空银河随朝向旋转 <span class="new">新增</span></h3>
+    <p>夜间星空与银河整体随车头朝向反向旋转，银河带落在真实方位，与太阳、阴影共用同一套方位基准。</p></div>
+  <div class="card"><h3>朝向状态显示 <span class="new">新增</span></h3>
+    <p>天气状态栏显示当前车头朝向与太阳相对方位；定位自检区单独显示航向数值。</p></div>
+</div>
+
+<div class="sec">
+  <h2>天气与天空</h2>
+  <div class="card"><h3>晴 / 雨 / 雪三种动态天气 <span class="new">新增</span></h3>
+    <p>按当前地点与真实时间自动切换天空、太阳方位、阴影与降水粒子。去掉雾与多云，雨雪天不再有灰雾遮挡，远处车辆与路牌保持清晰。</p></div>
+  <div class="card"><h3>白天蓝天与柔和地平线 <span class="new">新增</span></h3>
+    <p>白天天空改为通透天蓝，天空纹理升级为球面方向映射，地平线与地面平滑过渡，换视角不再穿帮。</p></div>
+  <div class="card"><h3>夜间星空与银河 <span class="new">新增</span></h3>
+    <p>夜间晴天显示星点、银河繁星带与淡辉光，带轻微明暗闪烁；雨雪天与白天自动隐藏。夜间光照提亮，路面与车辆清晰可辨。</p></div>
+  <div class="card"><h3>黄昏夕阳 <span class="new">新增</span></h3>
+    <p>太阳高度低于 18° 时进入黄昏：高空紫蓝、中层暖橙、地平线橙红；太阳低垂偏红并带光晕，阴影明显拉长。</p></div>
+</div>
+
+<div class="sec">
+  <h2>交互与设置</h2>
+  <div class="card"><h3>日夜切换即时生效 <span class="fix">修复</span></h3>
+    <p>手动或系统切换白天 / 夜间时，天空、地面、光照与星空同步切换，不再被真实太阳位置覆盖。</p></div>
+  <div class="card"><h3>车机定位自检 <span class="new">新增</span></h3>
+    <p>「天气（现实世界）」设置区每 3 秒自动刷新：定位是否正常、权限是否授予、本地 adb 是否连接、经纬度精度、数据新鲜度与车头朝向。绿色正常、黄色异常、红色未授权。</p></div>
+  <div class="card"><h3>一键授权定位权限 <span class="new">新增</span></h3>
+    <p>新增「授权定位权限」按钮，走本地 adb 执行 appops + pm grant。本车必须先授权定位权限，车机才会回传 GPS；首次车机屏幕弹「允许 USB 调试」点允许即可。</p></div>
+</div>
+
+<div class="note"><b>安装提示</b>：本车定位依赖本地 adb 自授权。安装后若自检显示权限或 adb 异常，请在车机「设置 → 开发者选项」打开 USB 调试并点「允许」，再回设置页点「授权定位权限」。</div>
+
+<footer>SRViewer · v1.10.115 (228) · 更新日志</footer>
+</div>
+</body>
+</html>

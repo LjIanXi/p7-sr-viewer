@@ -176,6 +176,8 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new SrNative(MainActivity.this, web), "SRNative");
         screenBridge = new ScreenBridge();
         web.addJavascriptInterface(screenBridge, "SRScreen");
+        // 车机 GPS 定位（天气模块取经纬度；权限走本地 adb 自授权）
+        try { LocationSource.init(MainActivity.this); } catch (Throwable ignored) {}
         // adb 验证用：am start --es win third  （或 full）
         if ("third".equals(win) || "full".equals(win)) {
             web.postDelayed(new Runnable() {

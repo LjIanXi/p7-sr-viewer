@@ -207,6 +207,7 @@ public class SrTcpReceiver implements Runnable {
     }
 
     private void parseAndPush(List<String> body) {
+        capWrite(body);
         try {
             String json = SrFrameCodec.toJson(body, System.currentTimeMillis());
             if (json == null) {
@@ -223,6 +224,47 @@ public class SrTcpReceiver implements Runnable {
         } catch (Exception e) {
             parseFail++;
             lastErr = "parse: " + e.getMessage();
+        }
+    }
+
+    /**
+     * 车道线原始值抓取文件（外部目录 lane_cap.log）；null=不抓。
+     * 每帧把 T/G/S/LS/LL/LP/LO 原始文本追加一行：时间戳(车机ms)|T|G|S|LS|LL|LP|LO。
+     * 目的：核对 host_elane_status 具体数值（现在代码只保留 >0→1）里有没有线型（虚线）信息。
+     */
+    public static volatile java.io.File captureFile = null;
+    private static final Object CAP_LOCK = new Object();
+    private static java.io.BufferedWriter capW = null;
+    private static long capN = 0;
+
+    private static void capWrite(List<String> body) {
+        java.io.File f = captureFile;
+        if (f == null) return;
+        String t = "", g = "", sp = "", ls = "", ll = "", lp = "", lo = "";
+        for (String raw : body) {
+            if (raw == null) continue;
+            if (raw.startsWith("T=")) t = raw.substring(2).trim();
+            else if (raw.startsWith("G=")) g = raw.substring(2).trim();
+            else if (raw.startsWith("S=")) sp = raw.substring(2).trim();
+            else if (raw.startsWith("LS=")) ls = raw.substring(3).trim();
+            else if (raw.startsWith("LL=")) ll = raw.substring(3).trim();
+            else if (raw.startsWith("LP=")) lp = raw.substring(3).trim();
+            else if (raw.startsWith("LO=")) lo = raw.substring(3).trim();
+        }
+        if (ls.isEmpty() && ll.isEmpty()) return;
+        String line = System.currentTimeMillis() + "|" + t + "|" + g + "|" + sp + "|"
+                + ls + "|" + ll + "|" + lp + "|" + lo + "\n";
+        synchronized (CAP_LOCK) {
+            try {
+                if (capW == null) {
+                    java.io.File dir = f.getParentFile();
+                    if (dir != null) dir.mkdirs();
+                    capW = new java.io.BufferedWriter(new java.io.OutputStreamWriter(
+                            new java.io.FileOutputStream(f, true), "UTF-8"));
+                }
+                capW.write(line);
+                if ((++capN & 15) == 0) capW.flush();
+            } catch (Throwable ignored) { }
         }
     }
 

@@ -123,7 +123,7 @@ fi
     -I "$AJAR" \
     --manifest AndroidManifest.xml \
     --min-sdk-version 28 --target-sdk-version 28 \
-    --version-code 211 --version-name "1.10.98" \
+    --version-code 228 --version-name "1.10.115" \
     --java build/gen \
     build/compiled/res.zip
 
@@ -153,11 +153,11 @@ mkdir -p dist
 "$BT/apksigner.bat" sign \
     --key "$TOOLS/testkey/testkey.pk8" \
     --cert "$TOOLS/testkey/testkey.x509.pem" \
-    --out "dist/SRViewer_v1.10.98.apk" \
+    --out "dist/SRViewer_v1.10.115.apk" \
     build/apk/aligned.apk
 
 echo ""
 echo "== 产物"
-ls -la "dist/SRViewer_v1.10.98.apk"
+ls -la "dist/SRViewer_v1.10.115.apk"
 echo "== assets 清单"
 find build/assets -type f | sed 's|build/assets/|  |' | sort

@@ -102,6 +102,150 @@ public final class SrNative {
         run("a11y");
     }
 
+    /**
+     * 车机性能采样（左上角实时数据用）：CPU 使用率（需两次调用差值）、内存、SoC 温度、负载。
+     * 每次调用读 /proc/stat（与上次比）、/proc/meminfo、thermal_zone 的 temp、/proc/loadavg。
+     */
+    private static long lastCpuTot = 0, lastCpuIdle = 0;
+
+    private static volatile String perfCache = "{\"cpu\":-1,\"memUsed\":0,\"memTotal\":0,\"temp\":-1,\"load\":\"-1\"}";
+    private static volatile long perfAt = 0;
+    private static volatile boolean perfBusy = false;
+
+    /** 给页面：立即返回上次采样缓存，采样在后台线程做（不在 JS 线程读 sysfs，避免每 2s 一卡） */
+    @JavascriptInterface
+    public String getPerf() {
+        if (!perfBusy && System.currentTimeMillis() - perfAt > 1500) {
+            perfBusy = true;
+            try {
+                new Thread(new Runnable() {
+                    @Override public void run() {
+                        try { perfCache = perfSample(); } catch (Throwable t) { }
+                        perfAt = System.currentTimeMillis();
+                        perfBusy = false;
+                    }
+                }, "sr-perf").start();
+            } catch (Throwable t) { perfBusy = false; }
+        }
+        return perfCache;
+    }
+
+    private static String perfSample() {
+        long cpu = -1, memUsed = 0, memTotal = 0, temp = -1;
+        String load = "-1";
+        try {
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader("/proc/stat"));
+            String ln = br.readLine(); br.close();
+            if (ln != null) {
+                String[] p = ln.trim().split("\\s+");
+                long tot = 0, idle = 0;
+                for (int i = 1; i < p.length; i++) {
+                    long v = 0;
+                    try { v = Long.parseLong(p[i]); } catch (Exception e) { }
+                    tot += v;
+                    if (i == 4 || i == 5) idle += v;      // idle + iowait
+                }
+                if (lastCpuTot > 0 && tot > lastCpuTot) {
+                    long dt = tot - lastCpuTot, di = idle - lastCpuIdle;
+                    cpu = Math.round(100.0 * (dt - di) / dt);
+                    if (cpu < 0) cpu = 0;
+                    if (cpu > 100) cpu = 100;
+                }
+                lastCpuTot = tot; lastCpuIdle = idle;
+            }
+        } catch (Throwable t) { }
+        try {
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader("/proc/meminfo"));
+            String s;
+            while ((s = br.readLine()) != null) {
+                if (s.startsWith("MemTotal:")) memTotal = parseKb(s);
+                else if (s.startsWith("MemAvailable:")) memUsed = parseKb(s);
+            }
+            br.close();
+            memUsed = memTotal > memUsed ? (memTotal - memUsed) : 0;   // 已用 = 总 - 可用（kB）
+        } catch (Throwable t) { }
+        try {
+            java.io.File[] zs = new java.io.File("/sys/class/thermal").listFiles();
+            if (zs != null) {
+                for (java.io.File z : zs) {
+                    if (z.getName().indexOf("thermal_zone") != 0) continue;
+                    long v = readLong(new java.io.File(z, "temp"), -1);
+                    if (v > 5000 && v < 120000) {              // 5~120℃（毫度）
+                        long c = Math.round(v / 1000.0);
+                        if (c > temp) temp = c;
+                    }
+                }
+            }
+        } catch (Throwable t) { }
+        try {
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader("/proc/loadavg"));
+            String ln = br.readLine(); br.close();
+            if (ln != null) {
+                load = String.format(java.util.Locale.US, "%.2f",
+                        Double.parseDouble(ln.trim().split("\\s+")[0]));
+            }
+        } catch (Throwable t) { }
+        return "{\"cpu\":" + cpu + ",\"memUsed\":" + memUsed + ",\"memTotal\":" + memTotal
+                + ",\"temp\":" + temp + ",\"load\":" + load + "}";
+    }
+
+    private static long parseKb(String line) {
+        try {
+            String[] p = line.trim().split("\\s+");
+            return Long.parseLong(p[1]);
+        } catch (Throwable t) { return 0; }
+    }
+
+    private static long readLong(java.io.File f, long def) {
+        try {
+            java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(f));
+            String s = br.readLine(); br.close();
+            return Long.parseLong(s.trim());
+        } catch (Throwable t) { return def; }
+    }
+
+    /** 车机 GPS 经纬度（天气用），返回 JSON：ok=1 时带 lat/lon/acc/provider/ageMs */
+    @JavascriptInterface
+    public String getLocation() {
+        return LocationSource.json();
+    }
+
+    private String locGrantJs() {
+        return "window.__SRDeploy&&window.__SRDeploy.onLocGrant&&window.__SRDeploy.onLocGrant(";
+    }
+
+    /** 天气模块拉定位失败时，手动触发一次权限自授权 + 重注册 */
+    @JavascriptInterface
+    public void refreshLocation() {
+        LocationSource.init(ctx);
+        LocationSource.grantAsync(new Runnable() {
+            @Override public void run() {
+                js(locGrantJs() + quote(LocationSource.json()) + ")");
+            }
+        });
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try { Thread.sleep(1500); } catch (Throwable ignored) {}
+                LocationSource.keepAlive();
+                js(locGrantJs() + quote(LocationSource.json()) + ")");
+            }
+        }, "sr-loc-refresh").start();
+    }
+
+    /**
+     * 手动重新授权定位权限（本车必须走本地 adb：appops + pm grant）。
+     * 结果通过 window.__SRDeploy.onLocGrant 回推到设置面板诊断区。
+     */
+    @JavascriptInterface
+    public void grantLocation() {
+        LocationSource.init(ctx);
+        LocationSource.grantAsync(new Runnable() {
+            @Override public void run() {
+                js(locGrantJs() + quote(LocationSource.json()) + ")");
+            }
+        });
+    }
+
     /** 歌词框的控制按钮：prev / next / toggle（播放暂停） */
     @JavascriptInterface
     public boolean lyricControl(String what) {

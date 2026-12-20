@@ -113,6 +113,7 @@ public final class SrReceiverService extends Service {
     public void onCreate() {
         super.onCreate();
         inst = this;
+        try { SrTcpReceiver.captureFile = new java.io.File(getExternalFilesDir(null), "lane_cap.log"); } catch (Throwable ignored) {}
         startForegroundSafely();
         if (rx == null) {
             rx = new SrTcpReceiver(new SrTcpReceiver.Sink() {
