@@ -69,12 +69,12 @@ public final class DeployTest {
         };
 
         // ---------- 1. 部署前状态 ----------
-        String st0 = d.status(host, port, "YOUR_FTP_USER", "YOUR_FTP_PASS", FtpClient.MODE_AUTO);
+        String st0 = d.status(host, port, "root", "", FtpClient.MODE_AUTO);
         check("部署前状态=未部署", st0.startsWith("未部署"), st0);
         check("状态里写明 30510 不可用", st0.contains("30510"), st0);
 
         // ---------- 2. AUTO 一键部署（应走 PASV） ----------
-        SrDeployer.Result r1 = d.deploy(host, port, "YOUR_FTP_USER", "YOUR_FTP_PASS", FtpClient.MODE_AUTO, 7000, verbose);
+        SrDeployer.Result r1 = d.deploy(host, port, "root", "", FtpClient.MODE_AUTO, 7000, false, verbose);
         check("部署返回成功", r1.ok, r1.summary);
         check("30510 不通 → 提示需重启", r1.needReboot, "needReboot=" + r1.needReboot);
 
@@ -99,20 +99,20 @@ public final class DeployTest {
                 portFile.getAbsolutePath());
 
         // ---------- 3. 部署后状态 ----------
-        String st1 = d.status(host, port, "YOUR_FTP_USER", "YOUR_FTP_PASS", FtpClient.MODE_AUTO);
+        String st1 = d.status(host, port, "root", "", FtpClient.MODE_AUTO);
         check("部署后状态=已部署", st1.startsWith("已部署"), st1);
         check("AUTO 落到 " + expectMode, st1.contains("FTP " + expectMode), st1);
 
         // ---------- 4. 幂等：再部署一次不应重复追加 ----------
-        SrDeployer.Result r2 = d.deploy(host, port, "YOUR_FTP_USER", "YOUR_FTP_PASS", FtpClient.MODE_AUTO, 7000, quiet);
+        SrDeployer.Result r2 = d.deploy(host, port, "root", "", FtpClient.MODE_AUTO, 7000, false, quiet);
         String bootAgain = new String(Files.readAllBytes(boot.toPath()), UTF8);
         int lineCount = countOf(bootAgain, SrDeployer.BOOT_LINE);
         check("重复部署幂等（自启行只 1 条）", r2.ok && lineCount == 1, "count=" + lineCount);
 
         // ---------- 5. 强制 PORT 回归（老路径不能坏） ----------
-        SrDeployer.Result r3 = d.deploy(host, port, "YOUR_FTP_USER", "YOUR_FTP_PASS", FtpClient.MODE_PORT, 7001, quiet);
+        SrDeployer.Result r3 = d.deploy(host, port, "root", "", FtpClient.MODE_PORT, 7001, false, quiet);
         check("强制 PORT 部署仍成功", r3.ok, r3.summary);
-        String stPort = d.status(host, port, "YOUR_FTP_USER", "YOUR_FTP_PASS", FtpClient.MODE_PORT);
+        String stPort = d.status(host, port, "root", "", FtpClient.MODE_PORT);
         check("状态里显示 PORT", stPort.contains("PORT"), stPort);
         int lineCount2 = countOf(new String(Files.readAllBytes(boot.toPath()), UTF8), SrDeployer.BOOT_LINE);
         check("切模式后自启行仍只 1 条", lineCount2 == 1, "count=" + lineCount2);
@@ -124,7 +124,7 @@ public final class DeployTest {
         String bootLegacy = new String(Files.readAllBytes(boot.toPath()), UTF8)
                 .replace(SrDeployer.BOOT_LINE, oldLine);
         Files.write(boot.toPath(), bootLegacy.getBytes(UTF8));
-        SrDeployer.Result r35 = d.deploy(host, port, "YOUR_FTP_USER", "YOUR_FTP_PASS", FtpClient.MODE_AUTO, 7000, quiet);
+        SrDeployer.Result r35 = d.deploy(host, port, "root", "", FtpClient.MODE_AUTO, 7000, false, quiet);
         String bootUpg = new String(Files.readAllBytes(boot.toPath()), UTF8);
         check("旧格式行被升级", r35.ok && bootUpg.contains(SrDeployer.BOOT_LINE), r35.summary);
         check("升级后旧格式已消失", !bootUpg.contains("旧格式"), "");
@@ -133,7 +133,7 @@ public final class DeployTest {
         check("升级保留原内容", bootUpg.contains("p7hud.sh"), "");
 
         // ---------- 6. 一键还原 ----------
-        SrDeployer.Result r4 = d.restore(host, port, "YOUR_FTP_USER", "YOUR_FTP_PASS", FtpClient.MODE_AUTO, verbose);
+        SrDeployer.Result r4 = d.restore(host, port, "root", "", FtpClient.MODE_AUTO, verbose);
         check("还原返回成功", r4.ok, r4.summary);
 
         for (String name : SrDeployer.FILES) {
@@ -147,7 +147,7 @@ public final class DeployTest {
         check("还原后逐字还原", bootBack.trim().equals(bootOrig.trim()), "[" + bootBack + "]");
 
         // ---------- 7. 还原后状态 ----------
-        String st2 = d.status(host, port, "YOUR_FTP_USER", "YOUR_FTP_PASS", FtpClient.MODE_AUTO);
+        String st2 = d.status(host, port, "root", "", FtpClient.MODE_AUTO);
         check("还原后状态=未部署", st2.startsWith("未部署"), st2);
 
         // ---------- 8. stripAutostart 纯函数 ----------

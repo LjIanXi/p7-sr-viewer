@@ -4021,7 +4021,7 @@ relayout('init');
     return {
       host: (el('dpHost').value||'').trim() || '172.20.1.40',
       port: parseInt((el('dpPort').value||'').trim(),10) || 2221,
-      user: (el('dpUser').value||'').trim() || 'YOUR_FTP_USER',
+      user: (el('dpUser').value||'').trim() || 'root',
       pass: el('dpPass').value,
       mode: parseInt(el('dpMode').value,10) || 0,
       recvPort: parseInt((el('dpRecvPort').value||'').trim(),10) || 7000
@@ -4086,8 +4086,8 @@ relayout('init');
       el('dpIp').textContent = (c.ip && c.ip!=='null') ? c.ip : '未取到 172.20.1.x';
       el('dpHost').value = c.host || '172.20.1.40';
       el('dpPort').value = c.port || 2221;
-      el('dpUser').value = c.user || 'YOUR_FTP_USER';
-      el('dpPass').value = c.pass || 'YOUR_FTP_PASS';
+      el('dpUser').value = c.user || 'root';
+      el('dpPass').value = c.pass || '';
       el('dpMode').value = String(c.mode == null ? 0 : c.mode);
       el('dpRecvPort').value = c.recvPort || 7000;
     }catch(e){}

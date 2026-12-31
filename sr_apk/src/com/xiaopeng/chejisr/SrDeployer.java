@@ -640,7 +640,7 @@ public final class SrDeployer {
      * 真机上有两套都跑通过的组合，本机无法预知是哪种，所以 AUTO 时按
      * PASV → PORT、配置账号 → root/空 的顺序逐个试，并用 .wtest 写入+回读确认
      * 数据通道真的通（PASV 返回 227 不代表数据连接能建起来）：
-     *   - P7Show SR（同类项目，已跑通）：PORT + YOUR_FTP_USER / YOUR_FTP_PASS
+     *   - P7Show SR（同类项目，已跑通）：PORT + 固定账号密码
      *   - P7 仪表助手（已跑通）    ：PASV + root / 空密码
      */
     private FtpClient open(String host, int port, String user, String pass,
@@ -652,12 +652,10 @@ public final class SrDeployer {
             modes = new int[]{ftpMode};
         }
 
-        String u0 = (user == null || user.trim().isEmpty()) ? "YOUR_FTP_USER" : user.trim();
+        String u0 = (user == null || user.trim().isEmpty()) ? "root" : user.trim();
         String p0 = pass == null ? "" : pass;
-        // 只有还在用默认账号时才自动兜底 root/空；用户手填的账号不做替换
-        String[][] creds = "YOUR_FTP_USER".equals(u0)
-                ? new String[][]{{u0, p0}, {"root", ""}}
-                : new String[][]{{u0, p0}};
+        // 不内置账号密码：未填写时用仪表默认的 root/空；手填的按填写值
+        String[][] creds = new String[][]{{u0, p0}};
 
         IOException last = null;
         for (int m : modes) {
@@ -705,11 +703,9 @@ public final class SrDeployer {
         int[] modes = (ftpMode == FtpClient.MODE_AUTO)
                 ? new int[]{FtpClient.MODE_PASV, FtpClient.MODE_PORT}
                 : new int[]{ftpMode};
-        String u0 = (user == null || user.trim().isEmpty()) ? "YOUR_FTP_USER" : user.trim();
+        String u0 = (user == null || user.trim().isEmpty()) ? "root" : user.trim();
         String p0 = pass == null ? "" : pass;
-        String[][] creds = "YOUR_FTP_USER".equals(u0)
-                ? new String[][]{{u0, p0}, {"root", ""}}
-                : new String[][]{{u0, p0}};
+        String[][] creds = new String[][]{{u0, p0}};
         IOException last = null;
         for (int m : modes) {
             for (String[] c : creds) {

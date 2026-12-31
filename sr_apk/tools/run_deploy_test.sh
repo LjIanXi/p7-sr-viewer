@@ -9,7 +9,14 @@
 set -e
 
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-TOOLS="/c/Users/27601/WorkBuddy/2026-11-13-13-49-04/p7-8295-assistant/tools"
+if [ -z "$SR_TOOLS" ]; then
+  if [ -d "/c/Users/27601/WorkBuddy/2026-11-13-13-49-04/p7-8295-assistant/tools" ]; then
+    SR_TOOLS="/c/Users/27601/WorkBuddy/2026-11-13-13-49-04/p7-8295-assistant/tools"
+  else
+    SR_TOOLS="$(cd "$HERE/.." && pwd)/tools"
+  fi
+fi
+TOOLS="$SR_TOOLS"
 JDK=$(echo "$TOOLS"/jdk/* | awk '{print $1}')
 AJAR=$(echo "$TOOLS"/plat/*/android.jar | awk '{print $1}')
 export PATH="$JDK/bin:$PATH"
@@ -24,12 +31,7 @@ echo "== 编译"
 javac -nowarn -encoding UTF-8 -source 8 -target 8 \
   -bootclasspath "$AJAR" -classpath "$AJAR" \
   -d out_test \
-  src/com/xiaopeng/chejisr/FtpClient.java \
-  src/com/xiaopeng/chejisr/IcRpc.java \
-  src/com/xiaopeng/chejisr/AdbKeyCodec.java \
-  src/com/xiaopeng/chejisr/AdbCrypto.java \
-  src/com/xiaopeng/chejisr/LocalAdb.java \
-  src/com/xiaopeng/chejisr/SrDeployer.java \
+  $(find src -name '*.java') \
   test/DeployTest.java 2>&1 | grep -av "bootstrap class path" || true
 
 # 组装测试用 assets：sr_probe 全家 + srfwd 二进制。

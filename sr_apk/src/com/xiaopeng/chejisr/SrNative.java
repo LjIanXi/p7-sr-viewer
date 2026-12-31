@@ -34,8 +34,8 @@ public final class SrNative {
         SharedPreferences p = prefs();
         return "{\"host\":\"" + esc(p.getString("host", "172.20.1.40")) + "\""
                 + ",\"port\":" + p.getInt("port", 2221)
-                + ",\"user\":\"" + esc(p.getString("user", "YOUR_FTP_USER")) + "\""
-                + ",\"pass\":\"" + esc(p.getString("pass", "YOUR_FTP_PASS")) + "\""
+                + ",\"user\":\"" + esc(p.getString("user", "root")) + "\""
+                + ",\"pass\":\"" + esc(p.getString("pass", "")) + "\""
                 + ",\"mode\":" + p.getInt("mode", 0)
                 + ",\"recvPort\":" + p.getInt("recvPort", 7000)
                 + ",\"ip\":\"" + esc(String.valueOf(FtpClient.localEthIp())) + "\"}";
@@ -399,11 +399,11 @@ public final class SrNative {
     }
 
     private String user() {
-        return prefs().getString("user", "YOUR_FTP_USER");
+        return prefs().getString("user", "root");
     }
 
     private String pass() {
-        return prefs().getString("pass", "YOUR_FTP_PASS");
+        return prefs().getString("pass", "");
     }
 
     /** 开机后由车机侧拉起仪表端（默认开） */
