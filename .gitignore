@@ -93,3 +93,6 @@ sr_preview/assets/
 demo_fisheye/
 searched-images/
 P7_自车车模.zip
+
+# ===== 本地构建工具链（JDK / build-tools / android.jar / testkey，~550 MB，不入库）=====
+tools/
